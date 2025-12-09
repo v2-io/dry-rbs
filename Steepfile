@@ -31,3 +31,13 @@ target :dry_initializer do
 
   configure_code_diagnostics(D::Ruby.strict)
 end
+
+# Validate dry-configurable RBS (depends on dry-core)
+target :dry_configurable do
+  check "gems/dry-configurable/1.3/_test"
+  signature "gems/dry-configurable/1.3"
+  signature "gems/dry-configurable/1.3/_test"
+  signature "gems/dry-core/1.1"  # dependency
+
+  configure_code_diagnostics(D::Ruby.strict)
+end

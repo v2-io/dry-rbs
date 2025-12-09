@@ -1,0 +1,264 @@
+# RBS type definitions for dry-configurable 1.3
+#
+# dry-configurable provides a mixin for adding configuration to classes.
+# Can be extended (class-level config) or included (instance-level config).
+
+module Dry
+  # Factory method to create a configured Extension
+  #
+  # @example Custom config class
+  #   extend Dry.Configurable(config_class: MyConfig)
+  def self.Configurable: (?config_class: singleton(Dry::Configurable::Config), ?default_undefined: bool) -> Dry::Configurable::Extension
+
+  # Configuration mixin
+  #
+  # @example Class-level configuration (extend)
+  #   class App
+  #     extend Dry::Configurable
+  #
+  #     setting :database do
+  #       setting :host, default: 'localhost'
+  #       setting :port, default: 5432
+  #     end
+  #   end
+  #
+  #   App.config.database.host = 'db.example.com'
+  #
+  # @example Instance-level configuration (include)
+  #   class App
+  #     include Dry::Configurable
+  #
+  #     setting :adapter, default: :memory
+  #   end
+  #
+  #   app = App.new
+  #   app.config.adapter = :redis
+  #   app.finalize!
+  module Configurable
+    VERSION: String
+
+    # Called when module is extended
+    def self.extended: (Module klass) -> void
+
+    # Called when module is included
+    def self.included: (Module klass) -> void
+
+    # Common methods for both class and instance level
+    module Methods
+      # Configure settings via block
+      #
+      # @example
+      #   App.configure do |config|
+      #     config.database.host = 'localhost'
+      #   end
+      def configure: () { (Config) -> void } -> self
+
+      # Finalize and freeze configuration
+      def finalize!: (?freeze_values: bool) -> self
+    end
+
+    # Methods added when extending Dry::Configurable
+    module ClassMethods
+      include Methods
+
+      # Define a setting
+      #
+      # @param name [Symbol] setting name
+      # @param default [Object] default value
+      # @param constructor [#call] value transformer
+      # @param reader [Boolean] create reader method
+      # @param mutable [Boolean] whether value can be modified after read
+      # @param cloneable [Boolean] alias for mutable
+      def setting: (
+        Symbol name,
+        ?default: untyped,
+        ?constructor: ^(untyped) -> untyped,
+        ?reader: bool,
+        ?mutable: bool,
+        ?cloneable: bool
+      ) ?{ () -> void } -> self
+
+      # Get all defined settings
+      def settings: () -> Settings
+
+      # Get the config object
+      def config: () -> Config
+    end
+
+    # Methods added when including Dry::Configurable
+    module InstanceMethods
+      include Methods
+
+      # Get instance config
+      def config: () -> Config
+    end
+
+    # Module prepended to add config initialization
+    module Initializer
+    end
+
+    # Extension module that can be customized
+    class Extension < Module
+      attr_reader config_class: singleton(Config)
+      attr_reader default_undefined: bool
+
+      def initialize: (?config_class: singleton(Config), ?default_undefined: bool) -> void
+    end
+
+    # Configuration object exposing setting values
+    #
+    # Provides hash-like access to configuration values with method_missing
+    # for convenient dot-notation access.
+    class Config
+      # Equalizer provides == and eql? based on :values
+      def ==: (untyped other) -> bool
+      def eql?: (untyped other) -> bool
+
+      # Get setting value by name
+      def []: (Symbol | String name) -> untyped
+
+      # Set setting value
+      def []=: (Symbol | String name, untyped value) -> untyped
+
+      # Update multiple settings
+      def update: (Hash[Symbol, untyped] values) -> self
+
+      # Check if a setting has been explicitly configured
+      def configured?: (Symbol key) -> bool
+
+      # Get all current values (nested configs remain as Config objects)
+      def values: () -> Hash[Symbol, untyped]
+
+      # Convert to hash (nested configs converted recursively)
+      def to_h: () -> Hash[Symbol, untyped]
+
+      # Finalize and freeze the config
+      def finalize!: (?freeze_values: bool) -> self
+
+      # Create a pristine config with same settings
+      def pristine: () -> Config
+
+      def hash: () -> Integer
+      def frozen?: () -> bool
+
+      private
+
+      attr_reader _settings: Settings
+      attr_reader _values: Hash[Symbol, untyped]
+      attr_reader _configured: Set[Symbol]
+
+      def initialize: (Settings settings, ?values: Hash[Symbol, untyped]) -> void
+    end
+
+    # A single setting definition
+    class Setting
+      # Equalizer provides == and eql? based on setting attributes
+      def ==: (untyped other) -> bool
+      def eql?: (untyped other) -> bool
+
+      OPTIONS: Array[Symbol]
+      DEFAULT_CONSTRUCTOR: ^(untyped) -> untyped
+      MUTABLE_VALUE_TYPES: Array[Class]
+
+      attr_reader name: Symbol
+      attr_reader default: untyped
+      attr_reader mutable: bool
+      attr_reader constructor: ^(untyped) -> untyped
+      attr_reader children: Array[Setting]
+      attr_reader options: Hash[Symbol, untyped]
+
+      def self.mutable_value?: (untyped value) -> bool
+
+      def initialize: (
+        Symbol name,
+        default: untyped,
+        ?constructor: ^(untyped) -> untyped,
+        ?children: Array[Setting],
+        **untyped options
+      ) -> void
+
+      # Whether a reader method should be defined
+      def reader?: () -> bool
+
+      # Whether value is mutable/cloneable
+      def mutable?: () -> bool
+      alias cloneable? mutable?
+
+      # Convert setting to its runtime value
+      def to_value: () -> untyped
+    end
+
+    # Collection of settings
+    class Settings
+      # Equalizer provides == and eql? based on :settings
+      def ==: (untyped other) -> bool
+      def eql?: (untyped other) -> bool
+      include Enumerable[Setting]
+
+      attr_reader settings: Hash[Symbol, Setting]
+
+      def initialize: (?Array[Setting] settings) -> void
+
+      # Add a setting
+      def <<: (Setting setting) -> self
+
+      # Get setting by name
+      def []: (Symbol name) -> Setting?
+
+      # Check if setting exists
+      def key?: (Symbol name) -> bool
+
+      # Get all setting names
+      def keys: () -> Array[Symbol]
+
+      # Iterate over settings
+      def each: () { (Setting) -> void } -> void
+              | () -> Enumerator[Setting, void]
+    end
+
+    # DSL for defining settings (used internally)
+    class DSL
+      VALID_NAME: Regexp
+
+      attr_reader compiler: Compiler
+      attr_reader ast: Array[untyped]
+      attr_reader options: Hash[Symbol, untyped]
+
+      def initialize: (**untyped options) ?{ () -> void } -> void
+
+      def setting: (
+        Symbol name,
+        ?default: untyped,
+        ?constructor: ^(untyped) -> untyped,
+        ?reader: bool,
+        ?mutable: bool,
+        ?cloneable: bool
+      ) ?{ () -> void } -> Setting
+
+      def config_class: () -> singleton(Config)
+      def default: () -> untyped
+    end
+
+    # Compiles DSL AST into Setting objects
+    class Compiler
+      def visit: (untyped node) -> Setting
+    end
+
+    # Test interface for resetting config in tests
+    module TestInterface
+      def reset_config: () -> void
+    end
+
+    # Base error class
+    class Error < StandardError
+    end
+
+    # Raised when trying to modify frozen config
+    class FrozenConfigError < Error
+    end
+
+    # Deprecated - raised when including multiple times
+    class AlreadyIncludedError < Error
+    end
+  end
+end

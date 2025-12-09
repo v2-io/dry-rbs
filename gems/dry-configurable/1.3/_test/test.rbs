@@ -1,0 +1,19 @@
+# RBS declarations for dry-configurable test classes
+
+class AppConfig
+  extend Dry::Configurable::ClassMethods
+
+  # Reader method created by `setting :name, reader: true`
+  def self.name: () -> String
+end
+
+class Service
+  include Dry::Configurable::InstanceMethods
+  extend Dry::Configurable::ClassMethods
+
+  def initialize: () -> void
+end
+
+class CustomApp
+  extend Dry::Configurable::ClassMethods
+end
