@@ -1,0 +1,244 @@
+# RBS type definitions for dry-core 1.1
+#
+# dry-core provides foundational utilities used across the dry-rb ecosystem:
+# - Constants: frozen empty collections and the Undefined sentinel
+# - ClassAttributes: inheritable class-level settings
+# - Memoizable: method result caching
+# - Equalizer: equality/hash/inspect based on specified keys
+# - Container: lightweight dependency injection (partial)
+
+module Dry
+  # Factory method for creating Equalizer modules
+  # @example
+  #   class User
+  #     include Dry.Equalizer(:id, :email)
+  #   end
+  def self.Equalizer: (*Symbol keys, ?inspect: bool, ?immutable: bool) -> Dry::Core::Equalizer
+
+  module Core
+    VERSION: String
+
+    # Include Constants to get frozen empty collections
+    include Constants
+
+    # Factory method for Equalizer
+    def self.Equalizer: (*Symbol keys, ?inspect: bool, ?immutable: bool) -> Equalizer
+
+    # Frozen constants to avoid memory allocations
+    #
+    # @example
+    #   class MyClass
+    #     include Dry::Core::Constants
+    #     def process(items = EMPTY_ARRAY) = items.map(&:to_s)
+    #   end
+    module Constants
+      EMPTY_ARRAY: Array[untyped]
+      EMPTY_HASH: Hash[untyped, untyped]
+      EMPTY_OPTS: Hash[Symbol, untyped]
+      EMPTY_SET: Set[untyped]
+      EMPTY_STRING: String
+      IDENTITY: ^(untyped) -> untyped
+
+      # Sentinel value for distinguishing "no argument" from nil
+      #
+      # @example
+      #   def method(value = Undefined)
+      #     if Undefined.equal?(value)
+      #       puts 'no args'
+      #     else
+      #       puts value
+      #     end
+      #   end
+      Undefined: Dry::Core::UndefinedType
+
+      def self.included: (Module base) -> void
+    end
+
+    # The Undefined singleton - used as a sentinel for missing arguments
+    # (Actual runtime object is a frozen Object instance with singleton methods)
+    class UndefinedType
+      def to_s: () -> "Undefined"
+      def inspect: () -> "Undefined"
+
+      # Return x if not Undefined, otherwise y or block result
+      def default: [T] (untyped x, ?T y) -> (untyped | T)
+                 | [T] (untyped x) { () -> T } -> (untyped | T)
+
+      # Map over a value if it's not Undefined
+      def map: [T, U] (T value) { (T) -> U } -> (U | Dry::Core::UndefinedType)
+
+      def dup: () -> self
+      def clone: () -> self
+
+      # Return first non-Undefined value
+      def coalesce: (*untyped args) -> untyped
+    end
+
+    # Error raised when class attribute receives invalid value
+    class InvalidClassAttributeValueError < StandardError
+      def initialize: (Symbol name, untyped value) -> void
+    end
+
+    # Define inheritable class-level attributes
+    #
+    # @example
+    #   class MyClass
+    #     extend Dry::Core::ClassAttributes
+    #     defines :adapter, type: Symbol
+    #     adapter :postgres
+    #   end
+    #
+    #   class SubClass < MyClass
+    #     adapter :mysql
+    #   end
+    #
+    #   MyClass.adapter  # => :postgres
+    #   SubClass.adapter # => :mysql
+    module ClassAttributes
+      include Constants
+
+      # Define class attributes with optional type checking and coercion
+      #
+      # @param args [Array<Symbol>] attribute names
+      # @param type [Class, #===] type constraint (uses === for checking)
+      # @param coerce [#call] coercion proc applied to values
+      def defines: (*Symbol args, ?type: _TypeConstraint, ?coerce: _Coercer) -> void
+
+      interface _TypeConstraint
+        def ===: (untyped) -> bool
+      end
+
+      interface _Coercer
+        def call: (untyped) -> untyped
+      end
+    end
+
+    # Memoize method return values
+    #
+    # @example
+    #   class MyClass
+    #     include Dry::Core::Memoizable
+    #
+    #     def expensive_computation
+    #       # ... complex calculation ...
+    #     end
+    #     memoize :expensive_computation
+    #   end
+    module Memoizable
+      MEMOIZED_HASH: Hash[untyped, untyped]
+      PARAM_PLACEHOLDERS: Array[Symbol]
+
+      def self.included: (Class klass) -> void
+
+      module ClassInterface
+        module Base
+          # Mark methods for memoization
+          def memoize: (*Symbol names) -> void
+          def inherited: (Class base) -> void
+        end
+
+        module BasicObject
+          include Base
+          def new: (*untyped, **untyped) -> untyped
+        end
+
+        module Object
+          include Base
+          def new: (*untyped, **untyped) -> untyped
+        end
+      end
+
+      # Internal module that wraps memoized methods
+      class Memoizer < Module
+        KERNEL: Hash[Symbol, UnboundMethod]
+
+        def initialize: (Class klass, Array[Symbol] names) -> void
+      end
+    end
+
+    # Generate equality, hash, and inspect methods from specified keys
+    #
+    # @example
+    #   class User
+    #     include Dry::Core::Equalizer.new(:id, :email)
+    #     # or: include Dry.Equalizer(:id, :email)
+    #
+    #     attr_reader :id, :email
+    #   end
+    #
+    #   User.new(1, "a@b.com") == User.new(1, "a@b.com")  # => true
+    class Equalizer < Module
+      @keys: Array[Symbol]
+
+      # Create equalizer for given attribute keys
+      #
+      # @param keys [Array<Symbol>] attributes to use for equality
+      # @param inspect [Boolean] whether to define #inspect
+      # @param immutable [Boolean] whether to memoize #hash
+      def initialize: (*Symbol keys, ?inspect: bool, ?immutable: bool) -> void
+
+      # Comparison methods added to including class
+      module Methods
+        # Strict equality (same class)
+        def eql?: (untyped other) -> bool
+
+        # Equivalence (is_a? check)
+        def ==: (untyped other) -> bool
+      end
+    end
+
+    # Descendants tracking for classes
+    #
+    # @example
+    #   class Base
+    #     extend Dry::Core::DescendantsTracker
+    #   end
+    #
+    #   class Child < Base; end
+    #
+    #   Base.descendants  # => [Child]
+    module DescendantsTracker
+      def descendants: () -> Array[Class]
+      def inherited: (Class klass) -> void
+    end
+
+    # Method caching utilities
+    module Cache
+      def self.included: (Module base) -> void
+
+      def fetch_or_store: [T] (*untyped args) { () -> T } -> T
+    end
+
+    # Class builder for dynamic class creation
+    class ClassBuilder
+      @klass: Class
+      @name: String?
+      @parent: Class?
+      @namespace: Module?
+
+      def initialize: (?name: String?, ?parent: Class?, ?namespace: Module?) -> void
+      def call: () ?{ (Class) -> void } -> Class
+    end
+
+    # Deprecation warnings
+    module Deprecations
+      def self.warn: (String message, ?tag: String?, ?uplevel: Integer) -> void
+      def self.announce: (String name, String message, ?tag: String?) -> void
+      def self.[]: (String tag) -> Module
+
+      def deprecate: (Symbol name, ?String? message, ?tag: String?) -> void
+      def deprecate_class_method: (Symbol name, ?String? message, ?tag: String?) -> void
+      def deprecate_constant: (Symbol name, ?String? message, ?tag: String?) -> void
+    end
+
+    # Extension registration system
+    module Extensions
+      def self.included: (Module base) -> void
+
+      module ClassMethods
+        def register_extension: (Symbol name) { () -> void } -> void
+        def load_extensions: (*Symbol names) -> void
+      end
+    end
+  end
+end

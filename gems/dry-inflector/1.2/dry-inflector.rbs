@@ -1,0 +1,152 @@
+# RBS type definitions for dry-inflector 1.2
+#
+# dry-inflector provides string transformation methods for:
+# - Pluralization/singularization
+# - CamelCase/snake_case conversion
+# - Humanization and classification
+# - Constant lookup
+
+module Dry
+  # String inflector with customizable rules
+  #
+  # @example Basic usage
+  #   inflector = Dry::Inflector.new
+  #   inflector.pluralize("book")      # => "books"
+  #   inflector.singularize("books")   # => "book"
+  #   inflector.camelize("data_mapper") # => "DataMapper"
+  #   inflector.underscore("DataMapper") # => "data_mapper"
+  #
+  # @example Custom rules
+  #   inflector = Dry::Inflector.new do |i|
+  #     i.plural "virus", "viruses"
+  #     i.singular "thieves", "thief"
+  #     i.uncountable "dry-inflector"
+  #   end
+  class Inflector
+    VERSION: String
+
+    @inflections: Inflections
+
+    # Create a new inflector, optionally with custom rules
+    def initialize: () ?{ (Inflections) -> void } -> void
+
+    # Convert to lower camelCase
+    # @example inflector.camelize_lower("data_mapper") # => "dataMapper"
+    def camelize_lower: (String | Symbol input) -> String
+
+    # Convert to UpperCamelCase (PascalCase)
+    # @example inflector.camelize_upper("data_mapper") # => "DataMapper"
+    def camelize_upper: (String | Symbol input) -> String
+
+    # Alias for camelize_upper
+    alias camelize camelize_upper
+
+    # Look up constant by name string
+    # @example inflector.constantize("Dry::Inflector") # => Dry::Inflector
+    def constantize: (String | Symbol input) -> (Class | Module)
+
+    # Convert to class name (singularize and camelize)
+    # @example inflector.classify("books") # => "Book"
+    def classify: (String | Symbol input) -> String
+
+    # Convert underscores to dashes
+    # @example inflector.dasherize("dry_inflector") # => "dry-inflector"
+    def dasherize: (String | Symbol input) -> String
+
+    # Remove module namespace prefix
+    # @example inflector.demodulize("Dry::Inflector") # => "Inflector"
+    def demodulize: (String | Symbol input) -> String
+
+    # Convert to human-readable form
+    # @example inflector.humanize("author_id") # => "Author"
+    def humanize: (String | Symbol input) -> String
+
+    # Create foreign key name
+    # @example inflector.foreign_key("Message") # => "message_id"
+    def foreign_key: (String | Symbol input) -> String
+
+    # Convert number to ordinal string
+    # @example inflector.ordinalize(1) # => "1st"
+    def ordinalize: (Integer number) -> String
+
+    # Convert to plural form
+    # @example inflector.pluralize("book") # => "books"
+    def pluralize: (String | Symbol input) -> String
+
+    # Convert to singular form
+    # @example inflector.singularize("books") # => "book"
+    def singularize: (String | Symbol input) -> String
+
+    # Convert to table name (pluralize and underscore)
+    # @example inflector.tableize("Book") # => "books"
+    def tableize: (String | Symbol input) -> String
+
+    # Convert to snake_case
+    # @example inflector.underscore("DataMapper") # => "data_mapper"
+    def underscore: (String | Symbol input) -> String
+
+    # Check if word is uncountable
+    def uncountable?: (String input) -> bool
+
+    def to_s: () -> String
+    alias inspect to_s
+
+    private
+
+    ORDINALIZE_TH: Hash[Integer, bool]
+    DEFAULT_SEPARATOR: String
+
+    attr_reader inflections: Inflections
+
+    def internal_camelize: (String | Symbol input, bool upper) -> String
+
+    # Inflection rules configuration
+    class Inflections
+      def self.build: () ?{ (Inflections) -> void } -> Inflections
+
+      @plurals: Rules
+      @singulars: Rules
+      @uncountables: Set[String]
+      @humans: Rules
+      @acronyms: Acronyms
+
+      def initialize: () -> void
+
+      attr_reader plurals: Rules
+      attr_reader singulars: Rules
+      attr_reader uncountables: Set[String]
+      attr_reader humans: Rules
+      attr_reader acronyms: Acronyms
+
+      # Add plural rule
+      def plural: (String | Regexp rule, String replacement) -> void
+
+      # Add singular rule
+      def singular: (String | Regexp rule, String replacement) -> void
+
+      # Add uncountable word
+      def uncountable: (*String words) -> void
+
+      # Add human transformation rule
+      def human: (String | Regexp rule, String replacement) -> void
+
+      # Add acronym
+      def acronym: (*String words) -> void
+
+      # Rule set for inflection transformations
+      class Rules
+        def initialize: () -> void
+        def apply_to: (String input) -> String
+        def insert: (Integer index, String | Regexp rule, String replacement) -> void
+      end
+
+      # Acronym handling
+      class Acronyms
+        def initialize: () -> void
+        def apply_to: (String input, ?capitalize: bool) -> String
+        def add: (*String words) -> void
+        def regex: () -> Regexp
+      end
+    end
+  end
+end

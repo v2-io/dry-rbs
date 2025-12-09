@@ -1,0 +1,189 @@
+# RBS type definitions for dry-initializer 3.2
+#
+# dry-initializer provides a DSL for declaring typed parameters and options
+# in class initializers with automatic reader generation.
+
+module Dry
+  # DSL for declaring params and options of class initializers
+  #
+  # @example Basic usage
+  #   class User
+  #     extend Dry::Initializer
+  #
+  #     param :name                        # required positional
+  #     param :role, default: -> { :guest } # optional with default
+  #     option :admin, default: -> { false } # keyword argument
+  #   end
+  #
+  #   User.new("Alice", admin: true)
+  #
+  # @example With type coercion
+  #   class User
+  #     extend Dry::Initializer
+  #
+  #     param :name, Types::Strict::String
+  #     option :age, Types::Coercible::Integer
+  #   end
+  module Initializer
+    extend DSL
+
+    # Sentinel value for undefined/unassigned parameters
+    UNDEFINED: Object
+
+    # Get the configuration for this class
+    def dry_initializer: () -> Config
+
+    # Declare a positional parameter
+    #
+    # @param name [Symbol] parameter name
+    # @param type [#call, nil] optional type coercer
+    # @param default [Proc] default value proc
+    # @param optional [Boolean] whether parameter is optional
+    # @param as [Symbol] rename the attribute
+    # @param reader [Boolean, Symbol] reader visibility (:public, :protected, :private, false)
+    def param: (
+      Symbol name,
+      ?_TypeCoercer? type,
+      ?default: (^() -> untyped)?,
+      ?optional: bool,
+      ?as: Symbol?,
+      ?reader: bool | :public | :protected | :private
+    ) ?{ () -> void } -> self
+
+    # Declare a keyword option
+    #
+    # @param name [Symbol] option name (becomes keyword argument)
+    # @param type [#call, nil] optional type coercer
+    # @param default [Proc] default value proc
+    # @param optional [Boolean] whether option is optional
+    # @param as [Symbol] rename the attribute
+    # @param reader [Boolean, Symbol] reader visibility
+    def option: (
+      Symbol name,
+      ?_TypeCoercer? type,
+      ?default: (^() -> untyped)?,
+      ?optional: bool,
+      ?as: Symbol?,
+      ?reader: bool | :public | :protected | :private
+    ) ?{ () -> void } -> self
+
+    interface _TypeCoercer
+      def call: (untyped) -> untyped
+    end
+
+    # Module-level DSL for configuration
+    module DSL
+      # Null value setting (nil or UNDEFINED)
+      attr_reader null: nil | Object
+
+      # Create a configured version of the module
+      #
+      # @param undefined [Boolean] whether to distinguish undefined from nil
+      # @return [Dry::Initializer] configured module
+      def []: (?undefined: bool, **untyped) -> Dry::Initializer
+
+      # Define params/options in a block, returns mixin module
+      #
+      # @example
+      #   UserParams = Dry::Initializer.define do
+      #     param :name
+      #     option :email
+      #   end
+      #
+      #   class User
+      #     include UserParams
+      #   end
+      def define: (?Proc? procedure) ?{ () -> void } -> Module
+    end
+
+    # Configuration holder for a class's initializer setup
+    class Config
+      @klass: Class?
+      @null: nil | Object
+      @children: Array[Config]
+
+      def initialize: (?Class? klass, ?null: nil | Object) -> void
+
+      attr_reader null: nil | Object
+      attr_reader children: Array[Config]
+
+      # Declare a positional parameter
+      def param: (
+        Symbol name,
+        ?_TypeCoercer? type,
+        ?default: (^() -> untyped)?,
+        ?optional: bool,
+        ?as: Symbol?,
+        ?reader: bool | :public | :protected | :private
+      ) ?{ () -> void } -> void
+
+      # Declare a keyword option
+      def option: (
+        Symbol name,
+        ?_TypeCoercer? type,
+        ?default: (^() -> untyped)?,
+        ?optional: bool,
+        ?as: Symbol?,
+        ?reader: bool | :public | :protected | :private
+      ) ?{ () -> void } -> void
+
+      # Get all defined attributes
+      def attributes: () -> Hash[Symbol, Definition]
+
+      # Get the mixin module
+      def mixin: () -> Module
+    end
+
+    # Definition of a single param/option
+    class Definition
+      attr_reader source: Symbol
+      attr_reader target: Symbol
+      attr_reader type: _TypeCoercer?
+      attr_reader default: (^() -> untyped)?
+      attr_reader optional: bool
+      attr_reader reader: bool | :public | :protected | :private
+
+      def initialize: (
+        Symbol source,
+        ?target: Symbol?,
+        ?type: _TypeCoercer?,
+        ?default: (^() -> untyped)?,
+        ?optional: bool,
+        ?reader: bool | :public | :protected | :private
+      ) -> void
+
+      def option?: () -> bool
+      def param?: () -> bool
+    end
+
+    # Struct-like base class with dry-initializer built in
+    #
+    # @example
+    #   class User < Dry::Initializer::Struct
+    #     param :name
+    #     option :email
+    #   end
+    class Struct
+      extend Dry::Initializer
+    end
+
+    # Mixin modules for including initializer behavior
+    module Mixin
+      module Root
+      end
+    end
+
+    # Build initializer method
+    module Builders
+    end
+
+    # Dispatcher system for custom transformations
+    module Dispatchers
+      def self.[]: (Symbol name) -> _Dispatcher
+
+      interface _Dispatcher
+        def call: (untyped value) -> untyped
+      end
+    end
+  end
+end
