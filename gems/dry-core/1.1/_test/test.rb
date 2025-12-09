@@ -18,23 +18,24 @@ class ConstantsUser
     str = EMPTY_STRING
     identity = IDENTITY
 
-    # Test Undefined
-    value = Undefined
-    value.to_s
-    value.inspect
+    # Test Undefined (accessed via Constants module since we included it)
+    undef_val = Dry::Core::Constants::Undefined
+    undef_val.to_s
+    undef_val.inspect
 
     # Undefined.default with value
-    result = Undefined.default(nil, "fallback")
+    result = Dry::Core::Constants::Undefined.default(nil, "fallback")
 
     # Undefined.default with block
-    result2 = Undefined.default(Undefined) { "computed" }
+    result2 = Dry::Core::Constants::Undefined.default(Dry::Core::Constants::Undefined) { "computed" }
 
-    # Undefined.map
-    mapped = Undefined.map("hello") { |s| s.upcase }
-    unchanged = Undefined.map(Undefined) { |s| s.upcase }
+    # Undefined.map - transforms value if not Undefined
+    mapped = Dry::Core::Constants::Undefined.map("hello") { |s| s.upcase }
+    # When passed Undefined, returns Undefined (block not called)
+    unchanged = Dry::Core::Constants::Undefined.map(Dry::Core::Constants::Undefined) { |_s| "never called" }
 
     # Undefined.coalesce
-    first_defined = Undefined.coalesce(Undefined, nil, "found")
+    first_defined = Dry::Core::Constants::Undefined.coalesce(Dry::Core::Constants::Undefined, nil, "found")
   end
 end
 
@@ -82,7 +83,7 @@ _sum = obj.with_args(1, 2)
 
 # === Equalizer ===
 
-class User
+class EqualizableUser
   include Dry.Equalizer(:id, :email)
 
   attr_reader :id, :email, :name
@@ -94,9 +95,9 @@ class User
   end
 end
 
-user1 = User.new(1, "a@b.com", "Alice")
-user2 = User.new(1, "a@b.com", "Bob")
-user3 = User.new(2, "c@d.com", "Alice")
+user1 = EqualizableUser.new(1, "a@b.com", "Alice")
+user2 = EqualizableUser.new(1, "a@b.com", "Bob")
+user3 = EqualizableUser.new(2, "c@d.com", "Alice")
 
 # Equality based on id and email only
 _eq = user1 == user2      # true (same id and email)

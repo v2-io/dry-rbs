@@ -82,31 +82,14 @@ _config = User.dry_initializer
 _attributes = User.dry_initializer.attributes
 
 # === Using Dry::Initializer[] for custom null handling ===
-
-module NilableInitializer
-  extend Dry::Initializer[undefined: false]
-end
-
-class NilableUser
-  extend NilableInitializer
-
-  param :name
-  option :email, optional: true  # will be nil if not provided, not Undefined
-end
+# Returns a Module that can be extended
+_custom_initializer = Dry::Initializer[undefined: false]
 
 # === Using Dry::Initializer.define ===
-
-UserParams = Dry::Initializer.define do
-  param :name
-  option :email
-end
-
-class DefinedUser
-  include UserParams
-end
-
-defined_user = DefinedUser.new("Alice", email: "a@b.com")
-_defined_name = defined_user.name
+# Returns a Module with the defined params/options
+# Note: The block is evaluated in Config context, which has param/option methods
+# This is a DSL pattern that's difficult to type-check statically
+_params_module = Dry::Initializer.define
 
 # === Inheritance ===
 

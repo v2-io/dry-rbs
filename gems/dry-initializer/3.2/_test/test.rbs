@@ -1,0 +1,67 @@
+# RBS declarations for test classes
+# These verify that our library RBS correctly types the mixin behavior
+
+# Simple type coercers
+StringType: ^(untyped) -> String
+IntegerType: ^(untyped) -> Integer
+
+class User
+  extend Dry::Initializer
+
+  attr_reader name: untyped
+  attr_reader role: Symbol
+  attr_reader email: untyped
+  attr_reader admin: bool
+
+  # dry-initializer generates this
+  def initialize: (untyped name, ?Symbol role, email: untyped, ?admin: bool) -> void
+
+  def self.dry_initializer: () -> Dry::Initializer::Config
+end
+
+class TypedUser
+  extend Dry::Initializer
+
+  attr_reader name: String
+  attr_reader age: Integer
+
+  def initialize: (untyped name, ?age: untyped) -> void
+end
+
+class PrivateAttrs
+  extend Dry::Initializer
+
+  attr_reader public_name: untyped
+
+  def initialize: (untyped public_name, untyped internal_id, secret: untyped) -> void
+end
+
+class RenamedAttrs
+  extend Dry::Initializer
+
+  attr_reader name: untyped
+  attr_reader email: untyped
+
+  def initialize: (untyped input_name, input_email: untyped) -> void
+end
+
+class BaseModel
+  extend Dry::Initializer
+
+  attr_reader id: untyped
+
+  def initialize: (untyped id) -> void
+end
+
+class Post < BaseModel
+  attr_reader title: untyped
+  attr_reader published: bool
+
+  def initialize: (untyped id, untyped title, ?published: bool) -> void
+end
+
+class SimpleStruct < Dry::Initializer::Struct
+  attr_reader value: untyped
+
+  def initialize: (untyped value) -> void
+end

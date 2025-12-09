@@ -1,0 +1,2 @@
+# RBS declarations for dry-inflector test
+# Minimal - mostly just calling methods on Dry::Inflector instance

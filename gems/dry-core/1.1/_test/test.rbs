@@ -1,0 +1,47 @@
+# RBS declarations for test classes
+# These verify that our library RBS correctly types the mixin behavior
+
+class ConstantsUser
+  include Dry::Core::Constants
+
+  def empty_defaults: () -> void
+end
+
+class AttributeExample
+  extend Dry::Core::ClassAttributes
+
+  def self.adapter: (?Symbol?) -> Symbol?
+  def self.timeout: (?Integer?) -> Integer?
+end
+
+class AttributeChild < AttributeExample
+end
+
+class MemoExample
+  include Dry::Core::Memoizable
+  extend Dry::Core::Memoizable::ClassInterface::Object
+
+  def expensive: () -> Float
+  def with_args: (Integer, Integer) -> Integer
+end
+
+class EqualizableUser
+  include Dry::Core::Equalizer::Methods
+
+  attr_reader id: Integer
+  attr_reader email: String
+  attr_reader name: String
+
+  def initialize: (Integer id, String email, String name) -> void
+  def hash: () -> Integer
+  def cmp?: (Symbol, EqualizableUser) -> bool
+end
+
+class ImmutableValue
+  include Dry::Core::Equalizer::Methods
+
+  attr_reader value: untyped
+
+  def initialize: (untyped) -> void
+  def hash: () -> Integer
+end

@@ -79,8 +79,8 @@ module Dry
       # Create a configured version of the module
       #
       # @param undefined [Boolean] whether to distinguish undefined from nil
-      # @return [Dry::Initializer] configured module
-      def []: (?undefined: bool, **untyped) -> Dry::Initializer
+      # @return [Module] configured module that can be extended
+      def []: (?undefined: bool, **untyped) -> Module
 
       # Define params/options in a block, returns mixin module
       #
