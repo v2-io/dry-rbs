@@ -1,0 +1,593 @@
+# RBS type definitions for dry-logic 1.6
+#
+# dry-logic provides predicate logic with composable rules and operations.
+# Core concepts:
+#   - Predicates: boolean-returning methods (str?, int?, gt?, etc.)
+#   - Rules: wrap predicates with metadata and composition capability
+#   - Operations: compose rules (and, or, xor, negation, etc.)
+#   - Results: success/failure outcomes with AST for error messages
+#
+# NOTE: Rule::Interface dynamically generates call/[] methods based on arity.
+# This metaprogramming can't be fully typed statically.
+#
+# DEPENDENCY: dry-core (Constants, Equalizer)
+
+module Dry
+  module Logic
+    VERSION: String
+
+    # Undefined sentinel from dry-core
+    Undefined: untyped
+
+    # Factory method to create rules from predicates
+    #
+    # @example
+    #   rule = Dry::Logic.Rule(->(v) { v > 0 })
+    #   rule.(5).success?  # => true
+    def self.Rule: (*untyped args, **untyped options) ?{ (*untyped) -> bool } -> Rule?
+
+    # Operators mixin providing rule composition methods
+    #
+    # @example
+    #   positive = Dry::Logic.Rule { |v| v > 0 }
+    #   even = Dry::Logic.Rule { |v| v.even? }
+    #   positive_and_even = positive & even
+    module Operators
+      def and: (_Callable other) -> Operations::And
+      alias & and
+
+      def or: (_Callable other) -> Operations::Or
+      alias | or
+
+      def xor: (_Callable other) -> Operations::Xor
+      alias ^ xor
+
+      def then: (_Callable other) -> Operations::Implication
+      alias > then
+    end
+
+    # Mixin for rules/operations that track application state
+    module Appliable
+      def id: () -> Symbol?
+      def result: () -> bool?
+      def applied?: () -> bool
+      def success?: () -> bool
+      def failure?: () -> bool
+      def to_ast: () -> Array[untyped]
+    end
+
+    # Result of rule evaluation
+    #
+    # Result::SUCCESS is a frozen singleton for successful evaluations.
+    # Failure results carry serializers for AST generation.
+    class Result
+      # Singleton success result
+      SUCCESS: _SuccessResult
+
+      attr_reader success: bool
+      attr_reader id: Symbol?
+      attr_reader serializer: ^(untyped) -> Array[untyped]
+
+      def initialize: (bool success, ?Symbol? id) ?{ (untyped) -> Array[untyped] } -> void
+
+      def success?: () -> bool
+      def failure?: () -> bool
+      def type: () -> (:success | :failure)
+      def ast: (?untyped input) -> Array[untyped]
+      def to_ast: () -> Array[untyped]
+      def to_s: () -> String
+
+      private
+
+      def visit: (Array[untyped] ast) -> String
+      def visit_predicate: (Array[untyped] node) -> String
+      def visit_and: (Array[untyped] node) -> String
+      def visit_or: (Array[untyped] node) -> String
+      def visit_xor: (Array[untyped] node) -> String
+      def visit_not: (untyped node) -> String
+      def visit_hint: (untyped node) -> String
+    end
+
+    # Interface for success result singleton
+    interface _SuccessResult
+      def success?: () -> true
+      def failure?: () -> false
+    end
+
+    # Interface for callable rule-like objects
+    interface _Callable
+      def call: (untyped input) -> Result
+      def []: (untyped input) -> bool
+      def ast: (?untyped input) -> Array[untyped]
+    end
+
+    # Base class for predicate-based rules
+    #
+    # Rules wrap predicates (callables returning bool) and provide:
+    #   - Composition via Operators (and, or, xor, then)
+    #   - Currying for partial application
+    #   - AST generation for error messages
+    #
+    # NOTE: Rule.specialize dynamically creates subclasses with optimized
+    # call/[] methods based on arity. These can't be typed statically.
+    class Rule
+      include Operators
+
+      # Equalizer provides == and eql? based on :predicate, :options
+      def ==: (untyped other) -> bool
+      def eql?: (untyped other) -> bool
+      def hash: () -> Integer
+
+      attr_reader predicate: _Predicate
+      attr_reader options: Hash[Symbol, untyped]
+      attr_reader args: Array[untyped]
+      attr_reader arity: Integer
+
+      # Thread-safe cache of specialized interface classes
+      def self.interfaces: () -> Concurrent::Map[Array[Integer], Class]
+
+      # Create specialized Rule subclass for given arity/curried count
+      def self.specialize: (Integer arity, Integer curried, ?singleton(Rule) base) -> singleton(Rule)
+
+      # Build a rule from a predicate (Method, Proc, lambda, or any callable)
+      # NOTE: At runtime, accepts anything callable. The _Predicate interface
+      # is the full interface, but lambdas work too.
+      def self.build: (untyped predicate, ?args: Array[untyped], ?arity: Integer, **untyped options) -> Rule
+
+      def initialize: (_Predicate predicate, ?Hash[Symbol, untyped] options) -> void
+
+      def type: () -> :rule
+      def id: () -> Symbol?
+
+      # Curry arguments into the rule
+      def curry: (*untyped new_args) -> Rule
+
+      # Bind rule to an object for instance_exec evaluation
+      def bind: (untyped object) -> Rule
+
+      # Evaluate args that are UnboundMethods
+      def eval_args: (untyped object) -> Rule
+
+      # Create new rule with updated options
+      def with: (Hash[Symbol, untyped] new_opts) -> Rule
+
+      def parameters: () -> untyped
+
+      def ast: (?untyped input) -> Array[untyped]
+
+      # Dynamically generated - signature varies by arity
+      def call: (*untyped) -> Result
+      def []: (*untyped) -> bool
+
+      private
+
+      def args_with_names: (*untyped input) -> Array[[Symbol, untyped]]
+
+      # Dynamically generated Interface module
+      class Interface < Module
+        SPLAT: Array[String]
+
+        attr_reader arity: Integer
+        attr_reader curried: Integer
+
+        def initialize: (Integer arity, Integer curried) -> void
+
+        def constant?: () -> bool
+        def variable_arity?: () -> bool
+        def curried?: () -> bool
+        def unapplied: () -> Integer
+        def name: () -> String
+
+        private
+
+        def define_constructor: () -> void
+        def define_constant_application: () -> void
+        def define_application: () -> void
+        def curried_args: () -> Array[String]
+        def unapplied_args: () -> Array[String]
+      end
+
+      # Predicate rule - wraps a named predicate method
+      class Predicate < Rule
+        def self.specialize: (Integer arity, Integer curried, ?singleton(Predicate) base) -> singleton(Predicate)
+
+        def type: () -> :predicate
+        def name: () -> Symbol
+        def to_s: () -> String
+        def ast: (?untyped input) -> Array[untyped]
+        alias to_ast ast
+      end
+    end
+
+    # Interface for predicates (callables with name)
+    # NOTE: Method#parameters returns complex union types, so we use untyped
+    interface _Predicate
+      def call: (*untyped) -> bool
+      def []: (*untyped) -> bool
+      def arity: () -> Integer
+      def name: () -> Symbol
+      def parameters: () -> untyped
+    end
+
+    # Predicates module containing all built-in predicate methods
+    #
+    # Can be extended or included to access predicates.
+    # Predicates[name] returns the method object for dynamic lookup.
+    #
+    # @example
+    #   Dry::Logic::Predicates.str?("hello")  # => true
+    #   Dry::Logic::Predicates[:gt?]          # => #<Method: ...>
+    module Predicates
+      # All predicate methods
+      module Methods
+        # UUID format constants
+        UUIDv1: Regexp
+        UUIDv2: Regexp
+        UUIDv3: Regexp
+        UUIDv4: Regexp
+        UUIDv5: Regexp
+        UUIDv6: Regexp
+        UUIDv7: Regexp
+        UUIDv8: Regexp
+
+        # Lookup predicate method by name
+        def []: (Symbol name) -> Method
+
+        # Type predicates
+        def type?: (Class type, untyped input) -> bool
+        def nil?: (untyped input) -> bool
+        alias none? nil?
+        def bool?: (untyped input) -> bool
+        def str?: (untyped input) -> bool
+        def int?: (untyped input) -> bool
+        def float?: (untyped input) -> bool
+        def decimal?: (untyped input) -> bool
+        def date?: (untyped input) -> bool
+        def date_time?: (untyped input) -> bool
+        def time?: (untyped input) -> bool
+        def hash?: (untyped input) -> bool
+        def array?: (untyped input) -> bool
+        def number?: (untyped input) -> bool
+
+        # Presence predicates
+        def empty?: (untyped input) -> bool
+        def filled?: (untyped input) -> bool
+
+        # Key/attribute predicates
+        def key?: (untyped name, untyped input) -> bool
+        def attr?: (Symbol name, untyped input) -> bool
+
+        # Numeric predicates
+        def odd?: (Integer input) -> bool
+        def even?: (Integer input) -> bool
+        def lt?: (Numeric num, untyped input) -> bool
+        def gt?: (Numeric num, untyped input) -> bool
+        def lteq?: (Numeric num, untyped input) -> bool
+        def gteq?: (Numeric num, untyped input) -> bool
+
+        # Size predicates
+        def size?: (Integer | Range[Integer] | Array[Integer] size, untyped input) -> bool
+        def min_size?: (Integer num, untyped input) -> bool
+        def max_size?: (Integer num, untyped input) -> bool
+        def bytesize?: (Integer | Range[Integer] | Array[Integer] size, untyped input) -> bool
+        def min_bytesize?: (Integer num, untyped input) -> bool
+        def max_bytesize?: (Integer num, untyped input) -> bool
+
+        # Inclusion predicates
+        def included_in?: (untyped list, untyped input) -> bool
+        def excluded_from?: (untyped list, untyped input) -> bool
+        def includes?: (untyped value, untyped input) -> bool
+        def excludes?: (untyped value, untyped input) -> bool
+
+        # Equality predicates
+        def eql?: (untyped left, ?untyped right) -> bool
+        def is?: (untyped left, untyped right) -> bool
+        def not_eql?: (untyped left, untyped right) -> bool
+
+        # Boolean predicates
+        def true?: (untyped value) -> bool
+        def false?: (untyped value) -> bool
+
+        # Format predicates
+        def format?: (Regexp regex, untyped input) -> bool
+        def case?: (untyped pattern, untyped input) -> bool
+
+        # UUID predicates
+        def uuid_v1?: (untyped input) -> bool
+        def uuid_v2?: (untyped input) -> bool
+        def uuid_v3?: (untyped input) -> bool
+        def uuid_v4?: (untyped input) -> bool
+        def uuid_v5?: (untyped input) -> bool
+        def uuid_v6?: (untyped input) -> bool
+        def uuid_v7?: (untyped input) -> bool
+        def uuid_v8?: (untyped input) -> bool
+
+        # URI predicates
+        def uri?: (Array[String] schemes, untyped input) -> bool
+        def uri_rfc3986?: (untyped input) -> bool
+
+        # Method predicates
+        def respond_to?: (Symbol method, ?untyped input) -> bool
+
+        # Custom predicate definition
+        def predicate: (Symbol name) { (*untyped) -> bool } -> void
+
+        # Deprecated predicates (use included_in?/excluded_from? instead)
+        def inclusion?: (untyped list, untyped input) -> bool
+        def exclusion?: (untyped list, untyped input) -> bool
+
+        private
+
+        def deprecated: (Symbol name, Symbol in_favor_of) -> void
+        def self.uuid_format: (Integer version) -> Regexp
+      end
+
+      extend Methods
+
+      def self.included: (Module other) -> void
+    end
+
+    # Operations namespace for rule composition
+    module Operations
+      # Base class for all operations
+      class Abstract
+        include Operators
+
+        # Equalizer provides == and eql? based on :rules, :options
+        def ==: (untyped other) -> bool
+        def eql?: (untyped other) -> bool
+        def hash: () -> Integer
+
+        attr_reader rules: Array[_Callable]
+        attr_reader options: Hash[Symbol, untyped]
+
+        def initialize: (*_Callable rules, **untyped options) -> void
+
+        def id: () -> Symbol?
+        def curry: (*untyped args) -> Abstract
+        def new: (Array[_Callable] rules, **untyped new_options) -> Abstract
+        def with: (Hash[Symbol, untyped] new_options) -> Abstract
+        def to_ast: () -> Array[untyped]
+
+        def type: () -> Symbol
+        def call: (untyped input) -> Result
+        def []: (untyped input) -> bool
+        def ast: (?untyped input) -> Array[untyped]
+      end
+
+      # Binary operation base (two operands)
+      class Binary < Abstract
+        attr_reader left: _Callable
+        attr_reader right: _Callable
+
+        def initialize: (_Callable left, _Callable right, **untyped options) -> void
+
+        def ast: (?untyped input) -> Array[untyped]
+        def to_s: () -> String
+        def operator: () -> Symbol
+      end
+
+      # Unary operation base (one operand)
+      class Unary < Abstract
+        attr_reader rule: _Callable
+
+        def initialize: (*_Callable rules, **untyped options) -> void
+
+        def ast: (?untyped input) -> Array[untyped]
+        def to_s: () -> String
+      end
+
+      # Logical AND - both operands must succeed
+      class And < Binary
+        attr_reader hints: bool
+
+        def initialize: (_Callable left, _Callable right, **untyped options) -> void
+
+        def type: () -> :and
+        alias operator type
+
+        def call: (untyped input) -> Result
+        def []: (untyped input) -> bool
+      end
+
+      # Logical OR - at least one operand must succeed
+      class Or < Binary
+        def type: () -> :or
+        alias operator type
+
+        def call: (untyped input) -> Result
+        def []: (untyped input) -> bool
+      end
+
+      # Logical XOR - exactly one operand must succeed
+      class Xor < Binary
+        def type: () -> :xor
+        alias operator type
+
+        def call: (untyped input) -> Result
+        def []: (untyped input) -> bool
+        def ast: (?untyped input) -> Array[untyped]
+      end
+
+      # Logical implication - if left succeeds, right must succeed
+      class Implication < Binary
+        def type: () -> :implication
+        def operator: () -> :then
+
+        def call: (untyped input) -> Result
+        def []: (untyped input) -> bool
+      end
+
+      # Logical negation - operand must fail
+      class Negation < Unary
+        def type: () -> :not
+
+        def call: (untyped input) -> Result
+        def []: (untyped input) -> bool
+      end
+
+      # Key accessor - applies rule to hash key value
+      class Key < Unary
+        attr_reader evaluator: Evaluator::Key
+        attr_reader path: untyped
+
+        def self.new: (_Callable rules, **untyped options) -> Key
+        def self.evaluator: (untyped name) -> Evaluator::Key
+
+        def initialize: (*_Callable rules, **untyped options) -> void
+
+        def type: () -> :key
+
+        def call: (Hash[untyped, untyped] hash) -> Result
+        def []: (Hash[untyped, untyped] hash) -> bool
+        def ast: (?untyped input) -> Array[untyped]
+        def to_s: () -> String
+      end
+
+      # Attribute accessor - applies rule to object attribute
+      class Attr < Key
+        def self.evaluator: (untyped name) -> Evaluator::Attr
+
+        def type: () -> :attr
+      end
+
+      # Check operation - evaluates rule with values from multiple keys
+      class Check < Unary
+        attr_reader evaluator: Evaluator::Set
+
+        def self.new: (_Callable rule, **untyped options) -> Check
+
+        def initialize: (*_Callable rules, **untyped options) -> void
+
+        def type: () -> :check
+
+        def call: (untyped input) -> Result
+        def []: (untyped input) -> bool
+        def ast: (?untyped input) -> Array[untyped]
+      end
+
+      # Each operation - applies rule to each element of array
+      class Each < Unary
+        def type: () -> :each
+
+        def call: (Array[untyped] input) -> Result
+        def []: (Array[untyped] arr) -> bool
+      end
+
+      # Set operation - all rules must succeed on input
+      class Set < Abstract
+        def type: () -> :set
+
+        def call: (untyped input) -> Result
+        def []: (untyped input) -> bool
+        def ast: (?untyped input) -> Array[untyped]
+        def to_s: () -> String
+      end
+    end
+
+    # Evaluator for extracting values from inputs
+    class Evaluator
+      # Equalizer provides == and eql? based on :path
+      def ==: (untyped other) -> bool
+      def eql?: (untyped other) -> bool
+      def hash: () -> Integer
+
+      attr_reader path: Array[untyped]
+
+      def initialize: (untyped path) -> void
+
+      # Evaluator for multiple paths
+      class Set
+        # Equalizer provides == and eql? based on :evaluators
+        def ==: (untyped other) -> bool
+        def eql?: (untyped other) -> bool
+        def hash: () -> Integer
+
+        attr_reader evaluators: Array[Evaluator::Key]
+
+        def self.new: (Array[untyped] paths) -> Set
+
+        def initialize: (Array[Evaluator::Key] evaluators) -> void
+
+        def call: (untyped input) -> Array[untyped]
+        alias [] call
+      end
+
+      # Evaluator for hash key access
+      class Key < Evaluator
+        def call: (untyped input) -> untyped
+        alias [] call
+      end
+
+      # Evaluator for attribute access
+      class Attr < Evaluator
+        def call: (untyped input) -> untyped
+        alias [] call
+      end
+    end
+
+    # Builder DSL for constructing rules
+    #
+    # @example
+    #   rule = Dry::Logic::Builder.call do
+    #     negation { lt?(0) ^ gt?(0) }
+    #   end
+    module Builder
+      IGNORED_OPERATIONS: Array[Symbol]
+      IGNORED_PREDICATES: Array[Symbol]
+
+      def self.call: () { () -> untyped } -> _Callable
+      alias self.build self.call
+
+      # Singleton context for builder DSL
+      class Context
+        def self.instance: () -> Context
+
+        def call: () { () -> untyped } -> _Callable
+
+        # Define custom predicate
+        def predicate: (Symbol name, ?_Predicate? context) ?{ (*untyped) -> bool } -> void
+
+        def initialize: () -> void
+
+        # Dynamically defined operation methods (negation, and, or, etc.)
+        # and predicate methods (str?, int?, gt?, etc.)
+
+        module Predicates
+          include Logic::Predicates
+        end
+      end
+    end
+
+    # Compiler for rule AST
+    class RuleCompiler
+      attr_reader predicates: Predicates::Methods
+
+      def initialize: (Predicates::Methods predicates) -> void
+
+      def call: (Array[Array[untyped]] ast) -> Array[_Callable]
+      def visit: (Array[untyped] node) -> _Callable
+
+      private
+
+      def visit_check: (Array[untyped] node) -> Operations::Check
+      def visit_not: (untyped node) -> Operations::Negation
+      def visit_key: (Array[untyped] node) -> Operations::Key
+      def visit_attr: (Array[untyped] node) -> Operations::Attr
+      def visit_set: (Array[untyped] node) -> Operations::Set
+      def visit_each: (untyped node) -> Operations::Each
+      def visit_predicate: (Array[untyped] node) -> Rule::Predicate
+      def visit_and: (Array[untyped] node) -> Operations::And
+      def visit_or: (Array[untyped] node) -> Operations::Or
+      def visit_xor: (Array[untyped] node) -> Operations::Xor
+      def visit_implication: (Array[untyped] node) -> Operations::Implication
+    end
+  end
+end
+
+# Concurrent gem types (minimal for dry-logic usage)
+module Concurrent
+  class Map[K, V]
+    def fetch_or_store: (K key) { () -> V } -> V
+  end
+end

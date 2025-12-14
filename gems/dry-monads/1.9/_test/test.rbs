@@ -1,0 +1,10 @@
+# RBS declarations for dry-monads test file
+
+class TestService
+  include Dry::Monads::Result::Mixin
+  include Dry::Monads::Maybe::Mixin
+
+  # Return type uses untyped for simplicity since Failure and Success
+  # have different type parameters in the union
+  def call: (Integer? value) -> untyped
+end

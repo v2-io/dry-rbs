@@ -34,57 +34,76 @@ Tracking document for RBS type definition development.
   - Use hash-style access (`config[:foo]`) for type-safe code
   - Nested settings work via `config[:database][:host]`
 
+### dry-logic 1.6 ✓
+- **Files:** `dry-logic.rbs`, `_test/test.rb`, `_test/test.rbs`
+- **Coverage:** Predicates module (50+ predicates), Rule, Rule::Predicate, Result, Operators, Operations (And, Or, Xor, Implication, Negation, Key, Attr, Check, Each, Set), Evaluator, Builder, RuleCompiler
+- **Validated:** `rake validate` + `steep check --strict`
+- **Notes:**
+  - Rule::Interface dynamically generates call/[] methods based on arity - can't be fully typed statically
+  - Builder DSL uses instance_eval - block contents can't be typed
+  - Rule.build accepts any callable (lambda, Proc, Method) not just _Predicate interface
+
+### dry-monads 1.9 ✓
+- **Files:** `dry-monads.rbs`, `_test/test.rb`, `_test/test.rbs`
+- **Coverage:** Result (Success/Failure), Maybe (Some/None), Try (Value/Error), Task, Lazy, List, Validated (Valid/Invalid), Do notation, RightBiased modules, Unit, Curry, errors
+- **Validated:** `rake validate` + `steep check --strict`
+- **Notes:**
+  - Generic types `Result[T, E]`, `Maybe[T]`, etc. fully supported
+  - Union types from factory methods (e.g., `Try[]`) require type narrowing before calling methods
+  - Do notation uses method_missing/instance_eval - block contents can't be typed
+  - Methods on base classes enable calls on union types without narrowing for common operations
+
+### dry-types 1.8 ✓
+- **Files:** `dry-types.rbs`, `_test/test.rb`, `_test/test.rbs`
+- **Coverage:** Type, Builder, Nominal, Constructor, Constrained, Default, Enum, Lax, Sum, Intersection, Implication, Array, Hash, Schema, Map, Result, Module, BuilderMethods, Container, coercions (params, json), Maybe extension, errors
+- **Validated:** `rake validate` + `steep check --strict`
+- **Notes:**
+  - `Dry::Types[]` returns `_TypeWithBuilder` interface combining Type and Builder modules
+  - Dynamic type registration (e.g., `Types::String`) can't be statically typed - use `Dry::Types["string"]`
+  - Schema uses symbolized keys - pass `::Hash[Symbol, _TypeWithBuilder | Type]` for type hash
+  - `&:method` block-pass syntax doesn't type-check; use explicit blocks for type safety
+  - `define_builder` callback type is permissive since return types vary by implementation
+
+### dry-struct 1.8 ✓
+- **Files:** `dry-struct.rbs`, `_test/test.rb`, `_test/test.rbs`
+- **Coverage:** Struct, ClassInterface, Constructor, Sum, Value (deprecated), Hashify, errors
+- **Validated:** `rake validate` + `steep check --strict`
+- **Notes:**
+  - Forward declares `Dry::Types` stubs for standalone RBS validation
+  - `Dry.Struct()` factory creates anonymous struct classes
+  - DSL blocks (`transform_keys`, `transform_types`) use instance_eval - can't be typed
+  - Nested struct attributes via block syntax not type-checkable
+  - Uses `untyped` for dynamic type parameters since `Types::String` etc. are created at runtime
+
+### dry-schema 1.14 ✓
+- **Files:** `dry-schema.rbs`, `_test/test.rb`, `_test/test.rbs`
+- **Coverage:** Processor, Params, JSON, Result, DSL, Macros (Core, DSL, Key, Required, Optional, Value, Filled, Maybe, Hash, Schema, Each, Array), MessageSet, Message, KeyMap, Key, Path, Config, ProcessorSteps, RuleApplier, Types
+- **Validated:** `rake validate` + `steep check --strict`
+- **Notes:**
+  - DSL blocks use `instance_eval` - wrapped with `steep:ignore` directives in tests
+  - Schema definition blocks (`Dry::Schema.define { }`) can't be typed statically
+  - Nested schema blocks (`.hash { }`, `.array { }`) similarly untypeable
+  - All typeable API surface (Result methods, MessageSet, etc.) fully covered
+  - Macro chain methods (`.filled`, `.value`, `.maybe`, etc.) properly typed
+
+### dry-validation 1.11 ✓
+- **Files:** `dry-validation.rbs`, `_test/test.rb`, `_test/test.rbs`
+- **Coverage:** Contract, ClassInterface, Result, Values, Rule, Function, Macro, Evaluator, Failures, Message (extends Schema::Message), MessageSet (extends Schema::MessageSet), Config (extends Schema::Config), Macros module and Container
+- **Validated:** `steep check --strict` (standalone RBS validation requires dry-schema dependency)
+- **Notes:**
+  - Contract DSL blocks (`params { }`, `rule { }`) use instance_eval - wrapped with `steep:ignore` in tests
+  - Rule blocks with `key.failure()` and evaluator methods can't be typed statically
+  - Extends dry-schema types (Message, MessageSet, Config) for validation-specific behavior
+  - Macros system for reusable validation logic
+  - `Dry::Validation.Contract { }` and `Contract.build { }` factory methods for inline contracts
+
 ## In Progress
 
 (none currently)
 
 ## Planned
 
-### Tier 1 (depend on dry-core)
-
-#### dry-logic 1.6
-- **Depends on:** dry-core
-- **Complexity:** Medium-High
-- **Key features:** Predicates, operations (and/or/xor), rules, results
-- **Challenge:** Composable predicate system, many small classes
-
-### Tier 2
-
-#### dry-types 1.8
-- **Depends on:** dry-core, dry-inflector, dry-logic
-- **Complexity:** HIGH
-- **Key features:** Type definitions, constraints, coercions, sum types, maybe types
-- **Challenge:** Heavy metaprogramming, dynamic class generation, type algebra
-- **Notes:** This is the big one. Types like `Types::String`, `Types::Coercible::Integer`, etc. are generated dynamically. May need creative RBS approaches.
-
-#### dry-monads 1.9
-- **Depends on:** dry-core
-- **Complexity:** Medium-High
-- **Key features:** Result (Success/Failure), Maybe (Some/None), Try, List, Task
-- **Challenge:** Generic types, do-notation DSL, type-safe chaining
-- **Notes:** Good candidate for parametric RBS types
-
-### Tier 3
-
-#### dry-struct 1.8
-- **Depends on:** dry-types, dry-core
-- **Complexity:** Medium
-- **Key features:** Immutable structs with typed attributes
-- **Challenge:** Attribute DSL, inheritance, schema
-
-#### dry-schema 1.14
-- **Depends on:** dry-types, dry-logic, dry-configurable, dry-initializer
-- **Complexity:** High
-- **Key features:** Schema DSL, nested schemas, validation rules
-- **Challenge:** Complex DSL, rule composition
-
-### Tier 4
-
-#### dry-validation 1.11
-- **Depends on:** dry-schema
-- **Complexity:** High
-- **Key features:** Contracts, custom rules, i18n messages
-- **Challenge:** Builds on dry-schema, adds contract layer
+(all target gems completed)
 
 ## Testing Approach
 

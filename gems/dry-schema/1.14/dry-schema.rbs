@@ -1,0 +1,420 @@
+# RBS type definitions for dry-schema 1.14
+#
+# dry-schema provides a DSL for defining schemas that validate and coerce data.
+# It's the foundation for dry-validation and can be used standalone for input validation.
+#
+# Key patterns:
+# - Schema.define creates schemas using a block DSL
+# - required(:key) and optional(:key) define key expectations
+# - Chained methods like .filled, .value, .maybe add type/predicate checks
+# - Result objects contain validated output and any errors
+#
+# Usage:
+#   schema = Dry::Schema.define do
+#     required(:name).filled(:string)
+#     required(:age).value(:integer, gt?: 0)
+#   end
+#   result = schema.call(name: "John", age: 30)
+#   result.success? # => true
+
+module Dry
+  module Schema
+    # Define a schema
+    # @example
+    #   Dry::Schema.define do
+    #     required(:name).filled(:string)
+    #   end
+    def self.define: (**untyped options) ?{ () -> void } -> Processor
+
+    # Define a schema for HTTP params (uses Types::Params for coercion)
+    def self.Params: (**untyped options) ?{ () -> void } -> Params
+
+    # Alias for Params
+    def self.Form: (**untyped options) ?{ () -> void } -> Params
+
+    # Define a schema for JSON data (uses Types::JSON for coercion)
+    def self.JSON: (**untyped options) ?{ () -> void } -> JSON
+
+    # Global configuration
+    def self.config: () -> Config
+
+    # Zeitwerk loader
+    def self.loader: () -> untyped
+
+    # Schema processor - the main schema object
+    class Processor
+      # Note: extends Dry::Initializer at runtime
+      # Note: extends Dry::Configurable at runtime
+
+      # Apply schema to input
+      # @param input [Hash] data to validate
+      # @return [Result] validation result
+      def call: (::Hash[Symbol | String, untyped] input) -> Result
+
+      # Alias for call
+      def []: (::Hash[Symbol | String, untyped] input) -> Result
+
+      # Merge with another schema
+      def merge: (Processor other) -> Processor
+
+      # Convert to proc
+      def to_proc: () -> Proc
+
+      # Return the key map
+      def key_map: () -> KeyMap
+
+      # Return the rules
+      def rules: () -> ::Hash[Symbol, untyped]
+
+      # Return DSL
+      def schema_dsl: () -> DSL
+
+      # String representation
+      def inspect: () -> String
+
+      # Return AST
+      def to_ast: (*untyped) -> ::Array[untyped]
+      alias ast to_ast
+
+      # Class methods for defining schemas
+      def self.define: () ?{ () -> void } -> singleton(Processor)
+      def self.new: (?::Hash[Symbol, untyped]? options) ?{ (instance) -> void } -> instance
+    end
+
+    # HTTP params schema processor
+    class Params < Processor
+    end
+
+    # JSON schema processor
+    class JSON < Processor
+    end
+
+    # Validation result
+    class Result
+      # Note: extends Dry::Initializer at runtime
+
+      # Processed and validated data
+      def output: () -> ::Hash[Symbol, untyped]
+      alias to_h output
+
+      # Get value by key
+      def []: (Symbol name) -> untyped
+
+      # Check if key is present
+      def key?: (Symbol name) -> bool
+
+      # Check if validation succeeded
+      def success?: () -> bool
+
+      # Check if validation failed
+      def failure?: () -> bool
+
+      # Check if there's an error for a path
+      def error?: (Symbol | ::Hash[Symbol, Symbol] spec) -> bool
+
+      # Get error messages
+      def errors: (?::Hash[Symbol, untyped] options) -> MessageSet
+
+      # Get message set
+      def message_set: (?::Hash[Symbol, untyped] options) -> MessageSet
+
+      # String representation
+      def inspect: () -> String
+
+      # Pattern matching support
+      def deconstruct_keys: (untyped? _keys) -> ::Hash[Symbol, untyped]
+
+      # @api private
+      def add_error: (untyped node) -> void
+
+      # @api private
+      def at: (Symbol | ::Array[Symbol] | Path path) ?{ (Result) -> void } -> Result
+
+      # @api private
+      def concat: (untyped other) -> Result
+
+      # @api private
+      def replace: (untyped value) -> Result
+
+      # @api private
+      def update: (::Hash[Symbol, untyped] hash) -> Result
+
+      # @api private
+      def new: (::Hash[Symbol, untyped] output, **untyped opts) ?{ (Result) -> void } -> Result
+
+      # @api private
+      def path: () -> Path
+    end
+
+    # Schema DSL
+    class DSL
+      # Note: extends Dry::Initializer at runtime
+
+      # Define a required key
+      # @param name [Symbol] key name
+      # @return [Macros::Required]
+      def required: (Symbol name) ?{ () -> void } -> Macros::Required
+
+      # Define an optional key
+      # @param name [Symbol] key name
+      # @return [Macros::Optional]
+      def optional: (Symbol name) ?{ () -> void } -> Macros::Optional
+
+      # Generic key definition
+      def key: (Symbol name, macro: Class) ?{ () -> void } -> Macros::Key
+
+      # Configure the schema
+      def configure: () { (Config) -> void } -> self
+
+      # Get a macro by name
+      def []: (Symbol name) -> Macros::Core?
+
+      # Add step before existing step
+      def before: (Symbol key) { (untyped) -> untyped } -> self
+
+      # Add step after existing step
+      def after: (Symbol key) { (untyped) -> untyped } -> self
+
+      # Array type helper
+      def array: () -> (^(untyped) -> untyped)
+
+      # Build the processor
+      def call: () -> Processor
+
+      # Merge with another DSL
+      def merge: (DSL other) -> DSL
+
+      # Set type for a key
+      def set_type: (Symbol name, untyped spec) -> untyped
+
+      # Resolve type from spec
+      def resolve_type: (untyped spec) -> untyped
+
+      # Cast to rule
+      def to_rule: () -> untyped
+
+      # Parent DSL
+      def parent: () -> DSL?
+
+      # Types map
+      def types: () -> ::Hash[Symbol, untyped]
+
+      # Check if custom type was set
+      def custom_type?: (Symbol name) -> bool
+
+      # Check if filter rules exist
+      def filter_rules?: () -> bool
+    end
+
+    # Macro classes for DSL
+    module Macros
+      # Base macro class
+      class Core
+        # Note: extends Dry::Initializer at runtime
+
+        attr_reader name: Symbol
+
+        def to_rule: () -> untyped
+        def to_ast: () -> ::Array[untyped]
+      end
+
+      # DSL-enabled macro base
+      class DSL < Core
+        # Define value predicates
+        def value: (*untyped args, **untyped opts) ?{ () -> void } -> self
+
+        # Shortcut for filled value
+        def filled: (*untyped args, **untyped opts) ?{ () -> void } -> self
+
+        # Maybe (optional) value
+        def maybe: (*untyped args, **untyped opts) ?{ () -> void } -> self
+
+        # Nested hash schema
+        def hash: (*untyped args) ?{ () -> void } -> self
+
+        # Nested schema
+        def schema: (*untyped args) ?{ () -> void } -> self
+
+        # Array elements
+        def each: (*untyped args) ?{ () -> void } -> self
+
+        # Array with type check
+        def array: (*untyped args) ?{ () -> void } -> self
+
+        # Set type
+        def type: (untyped spec) -> self
+      end
+
+      # Key macro
+      class Key < DSL
+        # Filter predicates (applied before coercion)
+        def filter: (*untyped args) -> self
+      end
+
+      # Required key macro
+      class Required < Key
+      end
+
+      # Optional key macro
+      class Optional < Key
+      end
+
+      # Value macro
+      class Value < DSL
+      end
+
+      # Filled macro
+      class Filled < Value
+      end
+
+      # Maybe macro
+      class Maybe < Value
+      end
+
+      # Hash macro
+      class Hash < Value
+      end
+
+      # Schema macro
+      class Schema < Value
+      end
+
+      # Each macro
+      class Each < Value
+      end
+
+      # Array macro
+      class Array < Value
+      end
+    end
+
+    # Message set for errors
+    class MessageSet
+      include Enumerable[Message]
+
+      attr_reader messages: ::Array[Message]
+      attr_reader options: ::Hash[Symbol, untyped]
+
+      def self.[]: (::Array[Message] messages, ?::Hash[Symbol, untyped] options) -> MessageSet
+
+      def initialize: (::Array[Message] messages, ?::Hash[Symbol, untyped] options) -> void
+
+      # Iterate over messages
+      def each: () { (Message) -> void } -> ::Array[Message]
+              | () -> Enumerator[Message, ::Array[Message]]
+
+      # Convert to hash
+      def to_h: () -> ::Hash[Symbol, untyped]
+      alias to_hash to_h
+
+      # Get messages for key
+      def []: (Symbol key) -> ::Array[String]?
+
+      # Fetch messages for key
+      def fetch: (Symbol key) -> ::Array[String]
+
+      # Check if empty
+      def empty?: () -> bool
+    end
+
+    # Single message
+    class Message
+      # Path can include symbols (keys) and integers (array indices)
+      attr_reader path: ::Array[Symbol | Integer]
+      attr_reader text: String
+      attr_reader predicate: Symbol
+      attr_reader input: untyped
+
+      def to_h: () -> ::Hash[Symbol, untyped]
+      def to_s: () -> String
+    end
+
+    # Key map
+    class KeyMap
+      include Enumerable[Key]
+
+      def each: () { (Key) -> void } -> self
+              | () -> Enumerator[Key, self]
+
+      def []: (Symbol name) -> Key?
+
+      def to_h: () -> ::Hash[Symbol, untyped]
+    end
+
+    # Key definition
+    class Key
+      attr_reader name: Symbol
+      attr_reader type: untyped
+
+      def required?: () -> bool
+      def optional?: () -> bool
+
+      def dump: () -> untyped
+    end
+
+    # Path for nested access
+    class Path
+      EMPTY: Path
+
+      def self.[]: (*untyped args) -> Path
+
+      def initialize: (::Array[Symbol] keys) -> void
+
+      def keys: () -> ::Array[Symbol]
+      def to_a: () -> ::Array[Symbol]
+
+      def include?: (Path other) -> bool
+      def last: () -> Symbol?
+    end
+
+    # Configuration
+    class Config
+      # Note: includes Dry::Configurable at runtime
+
+      def configure: () { (self) -> void } -> self
+
+      # Message settings
+      def messages: () -> untyped
+
+      # Predicate registry
+      def predicates: () -> untyped
+
+      # Types container
+      def types: () -> untyped
+
+      # Whether to validate keys
+      def validate_keys: () -> bool
+      def validate_keys=: (bool value) -> bool
+
+      # Finalize configuration
+      def finalize!: () -> self
+    end
+
+    # Types container for schemas
+    module Types
+      # Access type by name
+      def self.[]: (String | Symbol name) -> untyped
+    end
+
+    # Processing steps
+    class ProcessorSteps
+      def key_map: () -> KeyMap
+      def type_schema: () -> untyped
+      def rule_applier: () -> untyped
+
+      def call: (Result result) -> Result
+      def merge: (ProcessorSteps other) -> ProcessorSteps
+
+      def before: (Symbol key) { (untyped) -> untyped } -> self
+      def after: (Symbol key) { (untyped) -> untyped } -> self
+    end
+
+    # Rule applier
+    class RuleApplier
+      def rules: () -> ::Hash[Symbol, untyped]
+      def config: () -> Config
+      def message_compiler: () -> untyped
+      def to_ast: () -> ::Array[untyped]
+    end
+  end
+end

@@ -1,0 +1,17 @@
+# RBS declarations for dry-types test file
+
+module TestTypes
+  extend Dry::Types::BuilderMethods
+end
+
+module CoercibleTypes
+  extend Dry::Types::BuilderMethods
+end
+
+module AliasedTypes
+  extend Dry::Types::BuilderMethods
+end
+
+class TypeBuilder
+  extend Dry::Types::BuilderMethods
+end

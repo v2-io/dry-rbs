@@ -1,0 +1,282 @@
+# RBS type definitions for dry-struct 1.8
+#
+# dry-struct provides typed structs with attribute DSL, leveraging dry-types
+# for type constraints and coercions. Structs are immutable data objects.
+#
+# Key patterns:
+# - Struct classes extend ClassInterface (includes Types::Type and Types::Builder)
+# - Attributes defined via `attribute` DSL create reader methods
+# - Structs can be nested via block syntax
+# - Structs can be used as types themselves (passed to dry-types)
+#
+# Usage:
+#   class User < Dry::Struct
+#     attribute :name, Types::String
+#     attribute :age, Types::Integer
+#   end
+#   user = User.new(name: "John", age: 30)
+
+module Dry
+  # Forward declarations for types from dry-types
+  # These are resolved when used with steep (which includes dry-types signature)
+  module Types
+    # Placeholder interfaces for standalone RBS validation
+    # Full definitions are in dry-types.rbs
+
+    interface _Type
+      def call: (untyped input) -> untyped
+      def []: (untyped input) -> untyped
+      def valid?: (untyped input) -> bool
+    end
+
+    interface _Schema
+      def each: () { (untyped) -> void } -> untyped
+      def key?: (Symbol name) -> bool
+      def meta: () -> ::Hash[Symbol, untyped]
+      def to_ast: (?meta: bool) -> ::Array[untyped]
+    end
+
+    class Result
+      def success?: () -> bool
+      def failure?: () -> bool
+
+      class Success < Result
+      end
+      class Failure < Result
+      end
+    end
+
+    class CoercionError < StandardError
+    end
+
+    class Constructor
+      def call: (untyped input) -> untyped
+    end
+
+    class Sum
+      class Constrained < Sum
+      end
+    end
+
+    class Schema
+      class Key
+      end
+    end
+  end
+
+  # Factory method for creating anonymous struct classes
+  # @example
+  #   Person = Dry.Struct(name: Types::String, age: Types::Integer)
+  def self.Struct: (?::Hash[Symbol, untyped] attributes) ?{ () -> void } -> singleton(Struct)
+
+  class Struct
+    # Class-level interface for Struct classes
+    # Extended onto every Struct subclass
+    module ClassInterface
+      # Note: ClassAttributes provides `defines` DSL - included at runtime
+      # Note: Types::Type and Types::Builder are included at runtime
+      # We declare the methods directly instead of using include
+
+      # Define a single attribute
+      # @param name [Symbol] attribute name
+      # @param type [Dry::Types::Type, String, nil] type constraint
+      # @yield optional block for nested struct definition
+      def attribute: (Symbol name, ?untyped type) ?{ () -> void } -> self
+
+      # Define an optional attribute (key not required)
+      # @param name [Symbol] attribute name
+      # @param type [Dry::Types::Type] type constraint
+      def attribute?: (Symbol name, ?untyped type) ?{ () -> void } -> self
+                    # Deprecated: check if attribute exists
+                    | (Symbol name) -> bool
+
+      # Define multiple attributes at once
+      def attributes: (::Hash[Symbol, untyped] new_schema) -> self
+
+      # Copy attributes from another struct
+      def attributes_from: (singleton(Struct) struct) -> void
+
+      # Add transformation for attribute types
+      def transform_types: (?untyped? proc) ?{ (untyped) -> untyped } -> void
+
+      # Add transformation for input hash keys
+      def transform_keys: (?untyped? proc) ?{ (untyped) -> Symbol } -> void
+
+      # Create a new struct instance
+      # @param attributes [Hash, Struct] attribute values
+      # @param safe [Boolean] whether to use safe coercion
+      def new: (?::Hash[Symbol, untyped] | Struct attributes, ?bool safe) ?{ (untyped) -> untyped } -> instance
+
+      # Alias for new
+      def []: (::Hash[Symbol, untyped] | Struct attributes) -> instance
+
+      # Alias for new (from Types::Type)
+      def call: (::Hash[Symbol, untyped] | Struct attributes) -> instance
+
+      # @api private - safe coercion
+      def call_safe: (untyped input) ?{ (untyped) -> untyped } -> instance
+
+      # @api private - unsafe coercion (raises on error)
+      def call_unsafe: (untyped input) -> instance
+
+      # @api private - load pre-coerced attributes
+      def load: (::Hash[Symbol, untyped] attributes) -> instance
+
+      # Build a constructor type for this struct
+      def constructor: (?untyped? constructor_fn, **untyped options) ?{ (untyped) -> untyped } -> Constructor
+
+      # Try to coerce input, returning Result
+      def try: (::Hash[Symbol, untyped] | Struct input) ?{ (Types::Result::Failure) -> untyped } -> Types::Result
+
+      # @api private
+      def try_struct: (untyped input) { () -> untyped } -> untyped
+
+      # Create a success result
+      def success: (*untyped args) -> Types::Result::Success
+
+      # Create a failure result
+      def failure: (*untyped args) -> Types::Result::Failure
+
+      # @api private
+      def result: (Class klass, *untyped args) -> Types::Result
+
+      # Always returns false for structs
+      def default?: () -> bool
+
+      # Case equality - checks if value is instance of this struct
+      def ===: (untyped other) -> bool
+
+      # Alias for ===
+      def primitive?: (untyped other) -> bool
+
+      # Always returns true for structs
+      def constrained?: () -> bool
+
+      # Returns self (the struct class is its own primitive)
+      def primitive: () -> self
+
+      # Always returns false for structs
+      def optional?: () -> bool
+
+      # Convert to proc for mapping
+      def to_proc: () -> Proc
+
+      # Check if attribute is defined
+      def has_attribute?: (Symbol key) -> bool
+
+      # Get list of attribute names
+      def attribute_names: () -> ::Array[Symbol]
+
+      # Get or set metadata
+      def meta: () -> ::Hash[Symbol, untyped]
+              | (::Hash[Symbol, untyped] meta) -> singleton(Struct)
+
+      # Build sum type with another struct or type
+      def |: (untyped type) -> (Sum | untyped)
+
+      # Mark class as abstract (used as default parent for nested structs)
+      def abstract: () -> void
+
+      # Get the schema (Hash type with attribute definitions)
+      def schema: () -> untyped
+               | (untyped new_schema) -> untyped
+
+      # Mark class as abstract
+      def abstract_class: (?singleton(Struct) klass) -> singleton(Struct)?
+
+      # Dump to AST representation
+      def to_ast: (?meta: bool) -> ::Array[untyped]
+
+      # Zeitwerk loader
+      def self.loader: () -> untyped
+    end
+
+    extend ClassInterface
+    # Note: Dry::Core::Deprecations is extended at runtime but can't be typed as mixin
+
+    # The attributes hash
+    attr_reader attributes: ::Hash[Symbol, untyped]
+
+    # @api private
+    alias __attributes__ attributes
+
+    # Initialize with coerced attributes
+    def initialize: (::Hash[Symbol, untyped] attributes) -> void
+
+    # Access attribute by name
+    def []: (Symbol name) -> untyped
+
+    # Convert to plain hash (recursive)
+    def to_h: () -> ::Hash[Symbol, untyped]
+
+    # @deprecated Use to_h
+    alias to_hash to_h
+
+    # Create copy with changed attributes
+    def new: (::Hash[Symbol, untyped] changeset) -> Struct
+
+    # @api private
+    alias __new__ new
+
+    # String representation
+    def inspect: () -> String
+
+    # Pattern matching support
+    def deconstruct_keys: (untyped? _keys) -> ::Hash[Symbol, untyped]
+
+    # Struct constructor wrapper
+    class Constructor < Types::Constructor
+      # Returns the wrapped struct class
+      def primitive: () -> singleton(Struct)
+
+      # Alias
+      alias type primitive
+    end
+
+    # Sum type for multiple struct types
+    class Sum < Types::Sum::Constrained
+      # Coerce input, trying left then right
+      def call: (untyped input) -> Struct
+
+      # Try to coerce, returning Result
+      def try: (::Hash[Symbol, untyped] | Struct input) ?{ (Types::Result::Failure) -> untyped } -> Types::Result
+
+      # Build sum with another type
+      def |: (untyped type) -> Sum
+
+      # Case equality
+      def ===: (untyped value) -> bool
+    end
+
+    # Helper for recursive hash conversion
+    module Hashify
+      # Recursively convert value to hash/array
+      def self.[]: (untyped value) -> untyped
+    end
+
+    # Base error for struct coercion failures
+    class Error < Types::CoercionError
+    end
+
+    # Raised when defining duplicate attributes
+    class RepeatedAttributeError < ::ArgumentError
+      def initialize: (Symbol key) -> void
+    end
+
+    # Raised when accessing missing attribute
+    class MissingAttributeError < ::KeyError[Symbol, untyped]
+      def initialize: (attribute: Symbol, klass: singleton(Struct)) -> void
+    end
+
+    # Raised when struct class was garbage collected
+    class RecycledStructError < ::RuntimeError
+      def initialize: () -> void
+    end
+
+    # @deprecated Deeply frozen struct variant
+    class Value < Struct
+      # Creates frozen instance
+      def self.new: (*untyped args) -> Value
+    end
+  end
+end

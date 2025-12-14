@@ -1,0 +1,1121 @@
+# RBS type definitions for dry-types 1.8
+#
+# dry-types provides a composable type system for Ruby with coercions,
+# constraints, and type safety. Types are built dynamically through
+# composition operators and registered in a container.
+#
+# NOTE: dry-types makes heavy use of metaprogramming to generate types
+# dynamically. Types like `Types::String`, `Types::Coercible::Integer`, etc.
+# are registered at runtime and can't be statically typed.
+#
+# Key patterns:
+# - All types include the Type module (call/[], valid?, ===)
+# - Builder module provides composition (|, &, optional, constrained, etc.)
+# - Constructor wraps types with coercion functions
+# - Constrained wraps types with validation rules
+#
+# Usage:
+#   module Types
+#     include Dry.Types()
+#   end
+#   Types::String.call("hello")  # => "hello"
+#   Types::Strict::Integer[42]   # => 42
+
+module Dry
+  # Main entry point for creating a types module
+  # @example
+  #   module Types
+  #     include Dry.Types()
+  #   end
+  def self.Types: (*Symbol namespaces, ?default: Symbol | untyped, **Symbol aliases) -> Types::Module
+
+  module Types
+
+    TYPE_SPEC_REGEX: Regexp
+
+    # Get a registered type by name
+    # All registered types include both Type and Builder modules
+    # @example
+    #   Dry::Types["integer"]
+    #   Dry::Types["strict.string"]
+    #   Dry::Types["array<integer>"]
+    def self.[]: (String name) -> _TypeWithBuilder
+              | (Class name) -> (_TypeWithBuilder | Class)
+
+    # Interface combining Type and Builder for returned types
+    # (Interfaces can only include other interfaces, so we inline the methods)
+    interface _TypeWithBuilder
+      # --- From Type module ---
+      def call: (?untyped input) -> untyped
+             | [T] (untyped input) { (untyped) -> T } -> (untyped | T)
+      def []: (?untyped input) -> untyped
+      def valid?: (?untyped input) -> bool
+      def ===: (untyped value) -> bool
+      def call_unsafe: (?untyped input) -> untyped
+      def call_safe: (?untyped input) ?{ (untyped) -> untyped } -> untyped
+      def safe: () -> Lax
+
+      # --- From Builder module ---
+      def |: (_TypeWithBuilder | Type other) -> (Sum | Sum::Constrained)
+      def &: (_TypeWithBuilder | Type other) -> (Intersection | Intersection::Constrained)
+      def >: (_TypeWithBuilder | Type other) -> (Implication | Implication::Constrained)
+      def optional: () -> Sum
+      def constrained: (*Symbol nullary_rules, **untyped unary_rules) -> Constrained
+      def default: (?untyped input, ?::Hash[Symbol, untyped] options) ?{ () -> untyped } -> Default
+      def enum: (*untyped values) -> Enum
+      def lax: () -> Lax
+      def constructor: (?untyped? constructor, **untyped options) ?{ (untyped) -> untyped } -> Constructor
+      def append: (?untyped? constructor, **untyped options) ?{ (untyped) -> untyped } -> Constructor
+      def prepend: (?untyped? constructor, **untyped options) ?{ (untyped) -> untyped } -> Constructor
+      def >>: (?untyped? constructor, **untyped options) ?{ (untyped) -> untyped } -> Constructor
+      def <<: (?untyped? constructor, **untyped options) ?{ (untyped) -> untyped } -> Constructor
+      def fallback: (?untyped value, ?shared: bool) ?{ (untyped) -> untyped } -> Constructor
+      def constrained_type: () -> singleton(Constrained)
+      def constructor_type: () -> singleton(Constructor)
+
+      # --- Additional common methods available on all types ---
+      def primitive: () -> Class
+      def name: () -> String?
+      def default?: () -> bool
+      def constrained?: () -> bool
+      def optional?: () -> bool
+      def try: (untyped input) ?{ (Result::Failure) -> untyped } -> (Result | untyped)
+      def to_ast: (?meta: bool) -> ::Array[untyped]
+      def meta: () -> ::Hash[Symbol, untyped]
+             | (::Hash[Symbol, untyped] data) -> _TypeWithBuilder
+      def with: (**untyped options) -> _TypeWithBuilder
+      def to_proc: () -> Proc
+
+      # Array-specific (when type is array)
+      def of: (_TypeWithBuilder | Type | String type) -> _TypeWithBuilder
+
+      # Hash-specific (when type is hash)
+      def schema: (::Array[Schema::Key] | ::Hash[Symbol, _TypeWithBuilder | Type] keys_or_map, ?::Hash[Symbol, untyped] meta) -> Schema
+      def map: (_TypeWithBuilder | Type key_type, _TypeWithBuilder | Type value_type) -> Map
+      def with_key_transform: (?untyped? proc) ?{ (untyped) -> untyped } -> _TypeWithBuilder
+      def with_type_transform: (?untyped? proc) ?{ (Schema::Key) -> Schema::Key } -> _TypeWithBuilder
+
+      # Meta and options
+      def pristine: () -> _TypeWithBuilder
+    end
+
+    # Register a new type
+    def self.register: (String name, ?Type? type) ?{ () -> Type } -> Container
+
+    # Check if a type is registered
+    def self.registered?: (String | Class class_or_identifier) -> bool
+
+    # Get the type container
+    def self.container: () -> Container
+
+    # Get the cached type map
+    # Returns the cached type map (Concurrent::Map internally)
+    def self.type_map: () -> untyped
+
+    # Infer a type identifier from a class
+    def self.identifier: (untyped klass) -> String
+
+    # Build a constraint rule from options
+    # @example
+    #   Dry::Types.Rule(gt: 0, lt: 100)
+    def self.Rule: (::Hash[Symbol, untyped] options) -> untyped
+
+    # Get the rule compiler
+    def self.rule_compiler: () -> untyped
+
+    # Define a custom type builder method
+    # Define a custom builder method on types
+    # The block receives a type with Builder methods available
+    # The return type is untyped since the actual return depends on what the block creates
+    def self.define_builder: (Symbol method) { (_TypeWithBuilder, *untyped) -> untyped } -> void
+
+    # Zeitwerk loader
+    def self.loader: () -> untyped
+
+    # @deprecated Use Dry.Types() instead
+    def self.module: (*Symbol namespaces, ?default: Symbol, **Symbol aliases) -> Module
+
+    # Primitives
+    KERNEL_COERCIBLE: ::Hash[Symbol, Class]
+    METHOD_COERCIBLE: ::Hash[Symbol, Class]
+    METHOD_COERCIBLE_METHODS: ::Hash[Symbol, Symbol]
+    NON_COERCIBLE: ::Hash[Symbol, Class]
+    ALL_PRIMITIVES: ::Hash[Symbol, Class]
+    COERCIBLE: ::Hash[Symbol, Class]
+    NON_NIL: ::Hash[Symbol, Class]
+
+    # Common Type module denoting an object is a Type
+    module Type
+      # Apply the type to a value
+      def call: (?untyped input) -> untyped
+             | [T] (untyped input) { (untyped) -> T } -> (untyped | T)
+
+      # Alias for call
+      def []: (?untyped input) -> untyped
+
+      # Check if a value is valid for this type
+      def valid?: (?untyped input) -> bool
+
+      # Case equality (used in case/when)
+      def ===: (untyped value) -> bool
+
+      # Internal: unsafe coercion (raises on failure)
+      def call_unsafe: (?untyped input) -> untyped
+
+      # Internal: safe coercion (yields on failure)
+      def call_safe: (?untyped input) ?{ (untyped) -> untyped } -> untyped
+
+      # @deprecated Use lax
+      def safe: () -> Lax
+    end
+
+    # Common API for building types and composition
+    module Builder
+
+      # Compose two types into a Sum type (either/or)
+      def |: (Type other) -> (Sum | Sum::Constrained)
+
+      # Compose two types into an Intersection type (both)
+      def &: (Type other) -> (Intersection | Intersection::Constrained)
+
+      # Compose two types into an Implication type (if-then)
+      def >: (Type other) -> (Implication | Implication::Constrained)
+
+      # Turn a type into an optional type (accepts nil)
+      def optional: () -> Sum
+
+      # Turn a type into a constrained type
+      def constrained: (*Symbol nullary_rules, **untyped unary_rules) -> Constrained
+
+      # Add a default value to the type
+      def default: (?untyped input, ?::Hash[Symbol, untyped] options) ?{ () -> untyped } -> Default
+
+      # Define an enum on top of the existing type
+      def enum: (*untyped values) -> Enum
+
+      # Turn a type into a lax type (returns input on failure)
+      def lax: () -> Lax
+
+      # Define a constructor for the type
+      def constructor: (?untyped? constructor, **untyped options) ?{ (untyped) -> untyped } -> Constructor
+
+      # Alias for constructor
+      def append: (?untyped? constructor, **untyped options) ?{ (untyped) -> untyped } -> Constructor
+
+      # Alias for constructor
+      def prepend: (?untyped? constructor, **untyped options) ?{ (untyped) -> untyped } -> Constructor
+
+      # Alias for constructor
+      def >>: (?untyped? constructor, **untyped options) ?{ (untyped) -> untyped } -> Constructor
+
+      # Alias for constructor
+      def <<: (?untyped? constructor, **untyped options) ?{ (untyped) -> untyped } -> Constructor
+
+      # Use a fallback value on type mismatch
+      def fallback: (?untyped value, ?shared: bool) ?{ (untyped) -> untyped } -> Constructor
+
+      # @api private
+      def constrained_type: () -> singleton(Constrained)
+
+      # @api private
+      def constructor_type: () -> singleton(Constructor)
+    end
+
+    # Common API for types with options
+    module Options
+      attr_reader options: ::Hash[Symbol, untyped]
+
+      def initialize: (*untyped args, **untyped options) -> void
+
+      # Return a new type with merged options
+      def with: (**untyped new_options) -> Type
+    end
+
+    # Storage for meta-data
+    module Meta
+      def initialize: (*untyped args, ?meta: ::Hash[Symbol, untyped], **untyped options) -> void
+
+      # Get or set metadata
+      def meta: () -> ::Hash[Symbol, untyped]
+             | (::Hash[Symbol, untyped] data) -> Type
+
+      # Reset meta to empty hash
+      def pristine: () -> Type
+
+      def with: (**untyped options) -> Type
+    end
+
+    # Common API for decorator types (wrapping another type)
+    module Decorator
+      include Options
+
+      attr_reader type: Type
+
+      def initialize: (Type type, *untyped, **untyped) -> void
+
+      def try: (untyped input) ?{ (Result::Failure) -> untyped } -> (Result | untyped)
+
+      def default?: () -> bool
+
+      def constrained?: () -> bool
+
+      def respond_to_missing?: (Symbol meth, ?bool include_private) -> bool
+
+      def to_proc: () -> Proc
+    end
+
+    # Module for printable types
+    module Printable
+      def to_s: () -> String
+      def inspect: () -> String
+    end
+
+    # Nominal types define a primitive class and do not apply any constructors or constraints
+    class Nominal
+      include Type
+      include Options
+      include Meta
+      include Builder
+      include Printable
+
+      ALWAYS: Proc
+
+      attr_reader primitive: Class
+
+      def self.[]: (Class primitive) -> (singleton(Nominal) | singleton(Array) | singleton(Hash))
+
+      def initialize: (Class primitive, **untyped options) -> void
+
+      def name: () -> String?
+
+      def default?: () -> bool
+
+      def constrained?: () -> bool
+
+      def optional?: () -> bool
+
+      def call_unsafe: (untyped input) -> untyped
+
+      def call_safe: (untyped input) ?{ (untyped) -> untyped } -> untyped
+
+      def try: (untyped input) ?{ (Result::Failure) -> untyped } -> (Result | untyped)
+
+      def success: (untyped input) -> Result::Success
+
+      def failure: (untyped input, CoercionError error) -> Result::Failure
+
+      def primitive?: (untyped value) -> bool
+
+      def coerce: (untyped input) ?{ () -> untyped } -> untyped
+
+      def try_coerce: (untyped input) ?{ (Result) -> untyped } -> Result
+
+      def to_ast: (?meta: bool) -> ::Array[untyped]
+
+      def lax: () -> Nominal
+
+      def to_proc: () -> Proc
+    end
+
+    # @deprecated Use Nominal
+    Definition: singleton(Nominal)
+
+    # Constructor types apply a function to the input
+    class Constructor < Nominal
+      attr_reader fn: Constructor::Function
+      attr_reader type: Type
+
+      def self.new: (untyped input, ?fn: untyped, **untyped options) ?{ (untyped) -> untyped } -> Constructor
+
+      def self.[]: (Type type, fn: untyped, **untyped options) -> Constructor
+
+      def self.wrapper_type: () -> singleton(Constructor)
+
+      def initialize: (Type type, ?fn: Constructor::Function?, **untyped options) -> void
+
+      def call_safe: (untyped input) ?{ (untyped) -> untyped } -> untyped
+
+      def call_unsafe: (untyped input) -> untyped
+
+      def try: (untyped input) ?{ (Result::Failure) -> untyped } -> (Result | untyped)
+
+      def constructor: (?untyped? new_fn, **untyped options) ?{ (untyped) -> untyped } -> Constructor
+
+      def append: (?untyped? new_fn, **untyped options) ?{ (untyped) -> untyped } -> Constructor
+
+      def >>: (?untyped? new_fn, **untyped options) ?{ (untyped) -> untyped } -> Constructor
+
+      def prepend: (?untyped? new_fn, **untyped options) ?{ (untyped) -> untyped } -> Constructor
+
+      def <<: (?untyped? new_fn, **untyped options) ?{ (untyped) -> untyped } -> Constructor
+
+      def constrained_type: () -> singleton(Constrained::Coercible)
+
+      def to_ast: (?meta: bool) -> ::Array[untyped]
+
+      def lax: () -> Lax
+
+      def to_proc: () -> Proc
+
+      # Function is used internally by Constructor types
+      class Function
+        attr_reader fn: untyped
+
+        def self.[]: (untyped fn) -> Function
+
+        def self.yields_block?: (untyped fn) -> bool
+
+        def initialize: (untyped fn) -> void
+
+        def call: (untyped input) ?{ (untyped) -> untyped } -> untyped
+
+        def []: (untyped input) ?{ (untyped) -> untyped } -> untyped
+
+        def arity: () -> Integer
+
+        def wrapper?: () -> bool
+
+        def to_ast: () -> ::Array[untyped]
+
+        def >>: (untyped other) -> Function
+
+        def <<: (untyped other) -> Function
+
+        # Wrapper for unsafe coercion functions
+        class Safe < Function
+          def call: (untyped input) ?{ (untyped) -> untyped } -> untyped
+        end
+
+        # Coercion via a method call
+        class MethodCall < Function
+          attr_reader target: untyped
+          attr_reader name: Symbol
+
+          def self.[]: (Method fn, bool safe) -> MethodCall
+
+          def self.call_class: (Symbol method, bool public, bool safe) -> singleton(MethodCall)
+
+          def initialize: (Method fn) -> void
+
+          def to_ast: () -> ::Array[untyped]
+
+          class PublicCall < MethodCall
+            def self.call_interface: (Symbol method, bool safe) -> ::Module
+          end
+
+          class PrivateCall < MethodCall
+            def call: (untyped input) ?{ (untyped) -> untyped } -> untyped
+          end
+
+          class PrivateSafeCall < PrivateCall
+            def call: (untyped input) ?{ (untyped) -> untyped } -> untyped
+          end
+        end
+
+        # Wrapper for 2-arity constructor functions
+        class Wrapper < Function
+          def call: (untyped input, Type type) ?{ (untyped) -> untyped } -> untyped
+
+          def []: (untyped input, Type type) ?{ (untyped) -> untyped } -> untyped
+
+          def arity: () -> Integer
+        end
+      end
+
+      # Mixin for wrapper-style constructors
+      module Wrapper
+        def call_safe: (untyped input) ?{ (untyped) -> untyped } -> untyped
+
+        def call_unsafe: (untyped input) -> untyped
+
+        def try: (untyped input) ?{ (Result::Failure) -> untyped } -> (Result | untyped)
+
+        def constructor: (?untyped? constructor, **untyped options) ?{ (untyped) -> untyped } -> Constructor
+
+        def append: (?untyped? constructor, **untyped options) ?{ (untyped) -> untyped } -> Constructor
+
+        def >>: (?untyped? constructor, **untyped options) ?{ (untyped) -> untyped } -> Constructor
+
+        def prepend: (?untyped? new_fn, **untyped options) ?{ (untyped) -> untyped } -> Constructor
+
+        def <<: (?untyped? new_fn, **untyped options) ?{ (untyped) -> untyped } -> Constructor
+
+        def lax: () -> Constructor
+      end
+    end
+
+    # Constrained types apply rules to the input
+    class Constrained
+      include Type
+      include Decorator
+      include Builder
+      include Printable
+
+      attr_reader rule: untyped
+
+      def initialize: (Type type, **untyped options) -> void
+
+      def call_unsafe: (untyped input) -> untyped
+
+      def call_safe: (untyped input) ?{ (untyped) -> untyped } -> untyped
+
+      def try: (untyped input) ?{ (Result::Failure) -> untyped } -> (Result | untyped)
+
+      def constrained: (*Symbol nullary_rules, **untyped unary_rules) -> Constrained
+
+      def constrained?: () -> bool
+
+      def ===: (untyped value) -> bool
+
+      def lax: () -> Lax
+
+      def to_ast: (?meta: bool) -> ::Array[untyped]
+
+      def constructor_type: () -> singleton(Constructor)
+
+      # Coercible constrained type (coerces before checking constraint)
+      class Coercible < Constrained
+        def call_unsafe: (untyped input) -> untyped
+
+        def call_safe: (untyped input) ?{ (untyped) -> untyped } -> untyped
+
+        def try: (untyped input) ?{ (Result::Failure) -> untyped } -> (Result | untyped)
+      end
+    end
+
+    # Base module for type compositions (Sum, Intersection, Implication)
+    module Composition
+      include Type
+      include Builder
+      include Options
+      include Meta
+      include Printable
+
+      attr_reader left: Type
+      attr_reader right: Type
+
+      def self.included: (Module base) -> void
+
+      def initialize: (Type left, Type right, **untyped options) -> void
+
+      def name: () -> String
+
+      def default?: () -> bool
+
+      def constrained?: () -> bool
+
+      def optional?: () -> bool
+
+      def call_unsafe: (untyped input) -> untyped
+
+      def call_safe: (untyped input) ?{ (untyped) -> untyped } -> untyped
+
+      def try: (untyped input) ?{ (Result::Failure) -> untyped } -> (Result | untyped)
+
+      def success: (untyped input) -> Result::Success
+
+      def failure: (untyped input, ?CoercionError? _error) -> Result::Failure
+
+      def primitive?: (untyped value) -> bool
+
+      def to_ast: (?meta: bool) -> ::Array[untyped]
+
+      def to_proc: () -> Proc
+
+      # Mixin for constrained compositions
+      module Constrained
+        def rule: () -> untyped
+
+        def constrained?: () -> bool
+      end
+    end
+
+    # Sum type (either left or right)
+    class Sum
+      include Composition
+
+      def self.operator: () -> Symbol
+
+      def optional?: () -> bool
+
+      def call_unsafe: (untyped input) -> untyped
+
+      def call_safe: (untyped input) ?{ (untyped) -> untyped } -> untyped
+
+      def try: (untyped input) ?{ (Result::Failure) -> untyped } -> (Result | untyped)
+
+      def primitive?: (untyped value) -> bool
+
+      def meta: () -> ::Hash[Symbol, untyped]
+             | (::Hash[Symbol, untyped] data) -> Sum
+
+      def constrained: (*Symbol nullary_rules, **untyped unary_rules) -> (Constrained | Sum)
+
+      class Constrained < Sum
+        include Composition::Constrained
+      end
+    end
+
+    # Intersection type (both left and right)
+    class Intersection
+      include Composition
+
+      def self.operator: () -> Symbol
+
+      def call_unsafe: (untyped input) -> untyped
+
+      def call_safe: (untyped input) ?{ (untyped) -> untyped } -> untyped
+
+      def try: (untyped input) ?{ (Result::Failure) -> untyped } -> (Result | untyped)
+
+      def primitive?: (untyped value) -> bool
+
+      class Constrained < Intersection
+        include Composition::Constrained
+      end
+    end
+
+    # Implication type (if left, then right)
+    class Implication
+      include Composition
+
+      def self.operator: () -> Symbol
+
+      def call_unsafe: (untyped input) -> untyped
+
+      def call_safe: (untyped input) ?{ (untyped) -> untyped } -> untyped
+
+      def try: (untyped input) ?{ (Result::Failure) -> untyped } -> (Result | untyped)
+
+      def primitive?: (untyped value) -> bool
+
+      class Constrained < Implication
+        include Composition::Constrained
+      end
+    end
+
+    # Default types provide a default value when input is Undefined
+    class Default
+      include Type
+      include Decorator
+      include Builder
+      include Printable
+
+      attr_reader value: untyped
+
+      def self.[]: (untyped value) -> (singleton(Default) | singleton(Default::Callable))
+
+      def initialize: (Type type, untyped value, **untyped) -> void
+
+      def evaluate: () -> untyped
+
+      def constrained: (*untyped args, **untyped) -> Default
+
+      def default?: () -> bool
+
+      def try: (?untyped input) ?{ (Result::Failure) -> untyped } -> (Result | untyped)
+
+      def valid?: (?untyped value) -> bool
+
+      def call_unsafe: (?untyped input) -> untyped
+
+      def call_safe: (?untyped input) ?{ (untyped) -> untyped } -> untyped
+
+      def callable?: () -> bool
+
+      # Default with a callable value (evaluated lazily)
+      class Callable < Default
+        def evaluate: () -> untyped
+
+        def callable?: () -> bool
+      end
+    end
+
+    # Enum types restrict values to a predefined set
+    class Enum
+      include Type
+      include Decorator
+      include Builder
+
+      attr_reader values: ::Array[untyped]
+      attr_reader mapping: ::Hash[untyped, untyped]
+      attr_reader inverted_mapping: ::Hash[untyped, untyped]
+
+      def initialize: (Type type, **untyped options) -> void
+
+      def call_unsafe: (untyped input) -> untyped
+
+      def call_safe: (untyped input) ?{ (untyped) -> untyped } -> untyped
+
+      def try: (untyped input) ?{ (Result::Failure) -> untyped } -> (Result | untyped)
+
+      def default: (*untyped) -> bot
+
+      def include?: (untyped value) -> bool
+
+      def to_ast: (?meta: bool) -> ::Array[untyped]
+
+      def to_s: () -> String
+
+      def inspect: () -> String
+
+      def name: () -> String
+
+      def joined_values: () -> String
+
+      def each_value: () { (untyped) -> void } -> ::Array[untyped]
+                   | () -> Enumerator[untyped, ::Array[untyped]]
+    end
+
+    # Lax types return input on failure instead of raising
+    class Lax
+      include Type
+      include Decorator
+      include Builder
+      include Printable
+
+      # undef :options, :constructor, :<<, :>>, :prepend, :append
+
+      def call: (untyped input) ?{ (untyped) -> untyped } -> untyped
+
+      def []: (untyped input) ?{ (untyped) -> untyped } -> untyped
+
+      def call_safe: (untyped input) ?{ (untyped) -> untyped } -> untyped
+
+      def call_unsafe: (untyped input) -> untyped
+
+      def try: (untyped input) ?{ (Result::Failure) -> untyped } -> (Result | untyped)
+
+      def to_ast: (?meta: bool) -> ::Array[untyped]
+
+      def lax: () -> Lax
+    end
+
+    # @deprecated Use Lax
+    Safe: singleton(Lax)
+
+    # Array type with optional member type
+    class Array < Nominal
+      def of: (Type | String type) -> Array::Member
+
+      def constructor_type: () -> singleton(Array::Constructor)
+
+      # Array with typed members
+      class Member < Array
+        attr_reader member: Type
+
+        def initialize: (Class primitive, **untyped options) -> void
+
+        def call_unsafe: (untyped input) -> ::Array[untyped]
+
+        def call_safe: (untyped input) ?{ (untyped) -> untyped } -> ::Array[untyped]
+
+        def try: (untyped input) ?{ (Result::Failure) -> untyped } -> (Result | untyped)
+
+        def lax: () -> Lax
+
+        def to_ast: (?meta: bool) -> ::Array[untyped]
+
+        def constructor_type: () -> singleton(Array::Constructor)
+      end
+
+      # Array constructor type
+      class Constructor < Types::Constructor
+      end
+    end
+
+    # Hash type for schemas and maps
+    class Hash < Nominal
+      NOT_REQUIRED: ::Hash[Symbol, bool]
+
+      def schema: (::Array[Schema::Key] | ::Hash[Symbol, _TypeWithBuilder | Type] keys_or_map, ?::Hash[Symbol, untyped] meta) -> Schema
+
+      def map: (_TypeWithBuilder | Type key_type, _TypeWithBuilder | Type value_type) -> Map
+
+      def with_type_transform: (?untyped? proc) ?{ (Schema::Key) -> Schema::Key } -> Hash
+
+      def transform_types?: () -> bool
+
+      def to_ast: (?meta: bool) -> ::Array[untyped]
+
+      def constructor_type: () -> singleton(Hash::Constructor)
+
+      # @deprecated
+      def weak: (*untyped) -> bot
+      def permissive: (*untyped) -> bot
+      def strict: (*untyped) -> bot
+      def strict_with_defaults: (*untyped) -> bot
+      def symbolized: (*untyped) -> bot
+
+      # Hash constructor type
+      class Constructor < Types::Constructor
+      end
+    end
+
+    # Schema type for hash validation with explicit keys
+    class Schema < Hash
+      include Enumerable[Schema::Key]
+
+      NO_TRANSFORM: String
+      SYMBOLIZE_KEY: String
+
+      attr_reader keys: ::Array[Schema::Key]
+      attr_reader name_key_map: ::Hash[Symbol, Schema::Key]
+      attr_reader transform_key: untyped
+
+      def initialize: (Class _primitive, **untyped options) -> void
+
+      def call_unsafe: (::Hash[untyped, untyped] hash, ?::Hash[Symbol, untyped] options) -> ::Hash[Symbol, untyped]
+
+      def call_safe: (::Hash[untyped, untyped] hash, ?::Hash[Symbol, untyped] options) ?{ (untyped) -> untyped } -> ::Hash[Symbol, untyped]
+
+      def apply: (::Hash[untyped, untyped] hash, ?::Hash[Symbol, untyped] options) -> ::Hash[Symbol, untyped]
+
+      def try: (untyped input) ?{ (Result::Failure) -> untyped } -> (Result | untyped)
+
+      def to_ast: (?meta: bool) -> ::Array[untyped]
+
+      def strict?: () -> bool
+
+      def strict: (?bool strict) -> Schema
+
+      def with_key_transform: (?untyped? proc) ?{ (untyped) -> untyped } -> Schema
+
+      def transform_keys?: () -> bool
+
+      def schema: (::Array[Schema::Key] | ::Hash[Symbol, _TypeWithBuilder | Type] keys_or_map) -> Schema
+
+      def each: () { (Schema::Key) -> void } -> ::Array[Schema::Key]
+             | () -> Enumerator[Schema::Key, ::Array[Schema::Key]]
+
+      def key?: (Symbol name) -> bool
+
+      def key: (Symbol name, ?untyped fallback) ?{ () -> untyped } -> (Schema::Key | untyped)
+
+      def constrained?: () -> bool
+
+      def lax: () -> Lax
+
+      def merge: (Schema other) -> Schema
+
+      def clear: () -> Schema
+
+      # Key type for schema fields
+      class Key
+        include Type
+        include Decorator
+        include Builder
+        include Printable
+
+        attr_reader name: Symbol
+
+        def initialize: (Type type, Symbol name, ?required: bool | untyped, **untyped options) -> void
+
+        def call_safe: (untyped input) ?{ (untyped) -> untyped } -> untyped
+
+        def call_unsafe: (untyped input) -> untyped
+
+        def try: (untyped input) ?{ (Result::Failure) -> untyped } -> (Result | untyped)
+
+        def required?: () -> bool
+
+        def required: () -> bool
+                   | (bool required) -> Key
+
+        def omittable: () -> Key
+
+        def lax: () -> Key
+
+        def optional: () -> Key
+
+        def to_ast: (?meta: bool) -> ::Array[untyped]
+
+        def meta: () -> ::Hash[Symbol, untyped]
+               | (::Hash[Symbol, untyped] data) -> Key
+      end
+    end
+
+    # Map type for homogeneous hash mapping
+    class Map < Nominal
+      def initialize: (Class primitive, ?key_type: Type, ?value_type: Type, ?meta: ::Hash[Symbol, untyped]) -> void
+
+      def key_type: () -> Type
+
+      def value_type: () -> Type
+
+      def name: () -> String
+
+      def call_unsafe: (::Hash[untyped, untyped] hash) -> ::Hash[untyped, untyped]
+
+      def call_safe: (::Hash[untyped, untyped] hash) ?{ (untyped) -> untyped } -> ::Hash[untyped, untyped]
+
+      def try: (::Hash[untyped, untyped] hash) ?{ (Result::Failure) -> untyped } -> Result
+
+      def to_ast: (?meta: bool) -> ::Array[untyped]
+
+      def constrained?: () -> bool
+    end
+
+    # Any type accepts any value
+    class AnyClass < Nominal
+      def self.name: () -> String
+
+      def initialize: (**untyped options) -> void
+
+      def name: () -> String
+
+      def with: (**untyped new_options) -> AnyClass
+
+      def to_ast: (?meta: bool) -> ::Array[untyped]
+    end
+
+    # The singleton Any instance
+    Any: AnyClass
+
+    # Result class used by Type#try
+    class Result
+      attr_reader input: untyped
+
+      def initialize: (untyped input) -> void
+
+      # Success result
+      class Success < Result
+        def success?: () -> bool
+
+        def failure?: () -> bool
+      end
+
+      # Failure result
+      class Failure < Result
+        attr_reader error: untyped
+
+        def initialize: (untyped input, untyped error) -> void
+
+        def to_s: () -> String
+
+        def success?: () -> bool
+
+        def failure?: () -> bool
+      end
+    end
+
+    # Module class for exporting types as constants
+    class Module < ::Module
+      def initialize: (Container registry, *Symbol args, **untyped kwargs) -> void
+
+      def type_constants: (*Symbol namespaces, ?default: Symbol | untyped, **Symbol aliases) -> ::Hash[Symbol, untyped]
+
+      def registry_tree: () -> ::Hash[Symbol, untyped]
+    end
+
+    # Common API for building type objects
+    module BuilderMethods
+      def included: (Module base) -> void
+
+      # Build an array type with member type
+      def Array: (Type type) -> Array::Member
+
+      # Build a hash schema
+      def Hash: (::Hash[Symbol, Type] type_map) -> Schema
+
+      # Build a type for instances of a class
+      def Instance: (Class | Module klass) -> Constrained
+
+      # Alias for Instance
+      def Strict: (Class | Module klass) -> Constrained
+
+      # Build a type for a single value (eql? check)
+      def Value: (untyped value) -> Constrained
+
+      # Build a type for a single object (equal? check)
+      def Constant: (untyped object) -> Constrained
+
+      # Build a constructor type
+      def Constructor: (Class | Type klass, ?untyped? cons) ?{ (untyped) -> untyped } -> Constructor
+
+      # Build a nominal type
+      def Nominal: (Class klass) -> Nominal
+
+      # Build a map type
+      def Map: (Type key_type, Type value_type) -> Map
+
+      # Build an interface type (responds to methods)
+      def Interface: (*Symbol methods) -> Constrained
+    end
+
+    # Internal container for built-in types
+    # Note: dry-types uses dry-container internally, but we don't need to type that mixin
+    class Container
+      def []: (String key) -> Type
+
+      def key?: (String key) -> bool
+
+      def keys: () -> ::Array[String]
+
+      def register: (String key, ?Type? value) ?{ () -> Type } -> Container
+    end
+
+    # Internal container for constructor functions
+    class FnContainer
+      def self.container: () -> Container
+
+      def self.register: (?untyped function) ?{ () -> untyped } -> String
+
+      def self.[]: (String fn_name) -> untyped
+
+      def self.register_name: (untyped function) -> String
+    end
+
+    # Common coercion functions
+    module Coercions
+
+      def to_date: (untyped input) ?{ () -> untyped } -> untyped
+
+      def to_date_time: (untyped input) ?{ () -> untyped } -> untyped
+
+      def to_time: (untyped input) ?{ () -> untyped } -> (Time | untyped)
+
+      def to_symbol: (untyped input) ?{ () -> untyped } -> (Symbol | untyped)
+
+      module JSON
+        extend Coercions
+
+        def self.to_nil: (untyped input) ?{ () -> untyped } -> nil
+
+        def self.to_date: (untyped input) ?{ () -> untyped } -> untyped
+
+        def self.to_date_time: (untyped input) ?{ () -> untyped } -> untyped
+
+        def self.to_time: (untyped input) ?{ () -> untyped } -> (Time | untyped)
+
+        def self.to_decimal: (untyped input) ?{ () -> untyped } -> untyped
+
+        def self.to_symbol: (untyped input) ?{ () -> untyped } -> (Symbol | untyped)
+      end
+
+      module Params
+        extend Coercions
+
+        def self.to_nil: (untyped input) ?{ () -> untyped } -> nil
+
+        def self.to_date: (untyped input) ?{ () -> untyped } -> untyped
+
+        def self.to_date_time: (untyped input) ?{ () -> untyped } -> untyped
+
+        def self.to_time: (untyped input) ?{ () -> untyped } -> (Time | untyped)
+
+        def self.to_true: (untyped input) ?{ () -> untyped } -> (bool | untyped)
+
+        def self.to_false: (untyped input) ?{ () -> untyped } -> (bool | untyped)
+
+        def self.to_int: (untyped input) ?{ () -> untyped } -> (Integer | untyped)
+
+        def self.to_float: (untyped input) ?{ () -> untyped } -> (Float | untyped)
+
+        def self.to_decimal: (untyped input) ?{ () -> untyped } -> untyped
+
+        def self.to_ary: (untyped input) ?{ () -> untyped } -> (::Array[untyped] | untyped)
+
+        def self.to_hash: (untyped input) ?{ () -> untyped } -> (::Hash[untyped, untyped] | untyped)
+
+        def self.to_symbol: (untyped input) ?{ () -> untyped } -> (Symbol | untyped)
+      end
+    end
+
+    # Printer for type inspection
+    class Printer
+      MAPPING: ::Hash[singleton(Type), Symbol]
+
+      def self.call: (Type type) -> String
+
+      def call: (Type type) -> String
+    end
+
+    PRINTER: Printer
+
+    # Base class for coercion errors
+    class CoercionError < StandardError
+      def self.handle: (Exception exception, ?meta: untyped) ?{ () -> untyped } -> untyped
+
+      attr_reader meta: untyped
+
+      def initialize: (String message, ?meta: untyped, ?backtrace: untyped) -> void
+    end
+
+    # Collection of multiple errors
+    class MultipleError < CoercionError
+      attr_reader errors: ::Array[CoercionError]
+
+      def initialize: (::Array[CoercionError] errors) -> void
+
+      def message: () -> String
+
+      def meta: () -> ::Array[untyped]
+    end
+
+    # Schema-specific error
+    class SchemaError < CoercionError
+      attr_reader key: String | Symbol
+      attr_reader value: untyped
+
+      def initialize: (String | Symbol key, untyped value, untyped result) -> void
+    end
+
+    # Map coercion error
+    class MapError < CoercionError
+    end
+
+    # Missing key error
+    class MissingKeyError < CoercionError
+      attr_reader key: Symbol
+
+      def initialize: (Symbol key) -> void
+    end
+
+    # Unknown keys error
+    class UnknownKeysError < CoercionError
+      attr_reader keys: ::Array[Symbol]
+
+      def initialize: (::Array[Symbol] keys) -> void
+    end
+
+    # Constraint violation error
+    class ConstraintError < CoercionError
+      attr_reader result: untyped
+      attr_reader input: untyped
+
+      def initialize: (untyped result, untyped input) -> void
+
+      def message: () -> String
+
+      def to_s: () -> String
+    end
+
+    # Inflector for string transformations (used internally)
+    module Inflector
+      def self.camelize: (String | Symbol input) -> String
+      def self.underscore: (String | Symbol input) -> String
+      def self.demodulize: (String | Symbol input) -> String
+    end
+
+    # Maybe type extension (requires dry-monads)
+    # Loaded via Dry::Types.load_extensions(:maybe)
+    class Maybe
+      include Type
+      include Decorator
+      include Builder
+      include Printable
+
+      # Returns Maybe monad (requires dry-monads extension to be loaded)
+      def call_unsafe: (?untyped input) -> untyped
+
+      def call_safe: (?untyped input) ?{ (untyped) -> untyped } -> untyped
+
+      def try: (?untyped input) ?{ (Result::Failure) -> untyped } -> (Result | untyped)
+
+      def default?: () -> bool
+
+      def default: (untyped value) -> Default
+    end
+  end
+end

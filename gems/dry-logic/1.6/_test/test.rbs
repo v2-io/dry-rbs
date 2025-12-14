@@ -1,0 +1,5 @@
+# RBS declarations for dry-logic test file
+#
+# This file exists to satisfy strict type checking.
+# dry-logic tests primarily use the library's public API directly
+# without defining custom classes.

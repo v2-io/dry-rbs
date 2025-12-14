@@ -1,0 +1,23 @@
+# RBS declarations for dry-validation test file
+
+# Contract classes
+class UserContract < Dry::Validation::Contract
+end
+
+class JSONContract < Dry::Validation::Contract
+end
+
+class SchemaContract < Dry::Validation::Contract
+end
+
+class PasswordContract < Dry::Validation::Contract
+end
+
+class BaseErrorContract < Dry::Validation::Contract
+end
+
+class NoSchemaContract < Dry::Validation::Contract
+end
+
+class ArrayContract < Dry::Validation::Contract
+end

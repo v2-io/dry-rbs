@@ -1,0 +1,426 @@
+# RBS type definitions for dry-validation 1.11
+#
+# dry-validation provides a DSL for building contracts that validate data.
+# It builds on dry-schema by adding custom rules that can access validated values.
+#
+# Key patterns:
+# - Contract classes define schemas (params/json/schema) and rules
+# - Rules are applied after schema validation passes
+# - Results contain validated values and errors from both schema and rules
+#
+# Usage:
+#   class UserContract < Dry::Validation::Contract
+#     params do
+#       required(:email).filled(:string)
+#       required(:age).filled(:integer)
+#     end
+#
+#     rule(:age) do
+#       key.failure('must be at least 18') if value < 18
+#     end
+#   end
+#
+#   contract = UserContract.new
+#   result = contract.call(email: 'test@example.com', age: 21)
+#   result.success? # => true
+#
+# Note: This RBS is validated with dry-schema.rbs as a dependency.
+# Dry::Schema types are provided by gems/dry-schema/1.14/dry-schema.rbs
+
+module Dry
+  module Validation
+    # Constants
+    DOT: String
+    ROOT_PATH: ::Array[nil]
+    DEFAULT_ERRORS_NAMESPACE: String
+    DEFAULT_ERRORS_PATH: untyped  # Pathname
+    BLOCK_OPTIONS_MAPPINGS: ::Hash[Symbol, Symbol]
+
+    # Errors
+    class InvalidKeysError < StandardError
+    end
+
+    class MissingMessageError < StandardError
+    end
+
+    class DuplicateSchemaError < StandardError
+    end
+
+    class SchemaMissingError < StandardError
+      def initialize: (Class klass) -> void
+    end
+
+    # Zeitwerk loader
+    def self.loader: () -> untyped
+
+    # Build a contract instance with a block definition
+    # @example
+    #   contract = Dry::Validation.Contract do
+    #     params do
+    #       required(:name).filled(:string)
+    #     end
+    #   end
+    def self.Contract: (?::Hash[Symbol, untyped] options) ?{ () -> void } -> Contract
+
+    # Register a global macro
+    def self.register_macro: (Symbol name, *untyped args) { () -> void } -> Macros
+
+    # Access macros module
+    def self.macros: () -> singleton(Macros)
+
+    # Contract is the main class for defining validations
+    #
+    # A contract consists of a schema and rules. The schema validates
+    # structure and types, while rules add custom validation logic.
+    class Contract
+      extend ClassInterface
+
+      # Note: extends Dry::Initializer at runtime
+      # Note: includes Dry::Equalizer at runtime
+
+      attr_reader config: Config
+      attr_reader macros: Macros::Container
+      attr_reader default_context: ::Hash[Symbol, untyped]
+      attr_reader schema: Schema::Processor
+      attr_reader rules: ::Array[Rule]
+      attr_reader message_resolver: untyped
+
+      def initialize: (?config: Config, ?macros: Macros::Container, ?default_context: ::Hash[Symbol, untyped], ?schema: Schema::Processor, ?rules: ::Array[Rule], ?message_resolver: untyped) -> void
+
+      # Apply the contract to input
+      # @param input [Hash] data to validate
+      # @param context [Hash] initial context for rules
+      # @return [Result] validation result
+      def call: (::Hash[Symbol | String, untyped] input, ?::Hash[Symbol, untyped] context) -> Result
+
+      # String representation
+      def inspect: () -> String
+    end
+
+    # Class interface for Contract DSL
+    module ClassInterface
+      include Macros::Registrar
+
+      # Configuration for this contract class
+      def config: () -> Config
+
+      # Macros registered for this class
+      def macros: () -> Macros::Container
+
+      # Define a params schema (for HTTP parameters)
+      # @return [Dry::Schema::Params, nil]
+      def params: (*Schema::Processor external_schemas) ?{ () -> void } -> Schema::Params?
+
+      # Define a JSON schema (for JSON data)
+      # @return [Dry::Schema::JSON, nil]
+      def json: (*Schema::Processor external_schemas) ?{ () -> void } -> Schema::JSON?
+
+      # Define a plain schema
+      # @return [Dry::Schema::Processor, nil]
+      def schema: (*Schema::Processor external_schemas) ?{ () -> void } -> Schema::Processor?
+
+      # Define a rule
+      # @param keys [Array<Symbol, String, Hash>] keys the rule applies to
+      # @return [Rule]
+      def rule: (*Symbol | String | ::Hash[Symbol, untyped] keys) { () -> void } -> Rule
+
+      # Build a contract instance (shortcut for anonymous contracts)
+      def build: (?::Hash[Symbol, untyped] options) ?{ () -> void } -> Contract
+
+      # Return rules defined in this class
+      def rules: () -> ::Array[Rule]
+
+      # Return messages backend
+      def messages: () -> untyped
+
+      # @api private
+      def __schema__: () -> Schema::Processor?
+    end
+
+    # Validation result
+    class Result
+      # Note: includes Dry::Equalizer at runtime
+
+      attr_reader context: untyped
+      attr_reader schema_result: Schema::Result
+      attr_reader options: ::Hash[Symbol, untyped]
+
+      def self.new: (Schema::Result schema_result, ?untyped context, ?::Hash[Symbol, untyped] options) ?{ (Result) -> void } -> Result
+
+      def initialize: (Schema::Result schema_result, untyped context, ::Hash[Symbol, untyped] options) -> void
+
+      # Return values wrapper
+      def values: () -> Values
+
+      # Get error set
+      def errors: (?::Hash[Symbol, untyped] new_options) -> MessageSet
+
+      # Check if validation succeeded
+      def success?: () -> bool
+
+      # Check if validation failed
+      def failure?: () -> bool
+
+      # Check if there's an error for a key
+      def error?: (Symbol | String | ::Array[Symbol] key) -> bool
+
+      # Check if schema has error for key
+      def schema_error?: (Symbol | String | ::Array[Symbol] | Schema::Path key) -> bool
+
+      # Check if rules have error for key
+      def rule_error?: (Symbol | String | ::Array[Symbol] key) -> bool
+
+      # Check if there are base rule errors
+      def base_rule_error?: () -> bool
+
+      # Check for base error on key
+      def base_error?: (Symbol | String | ::Array[Symbol] key) -> bool
+
+      # Add a new error
+      def add_error: (untyped error) -> self
+
+      # Read a value by key
+      def []: (Symbol key) -> untyped
+
+      # Check if key was set
+      def key?: (Symbol key) -> bool
+
+      # Convert to hash
+      def to_h: () -> ::Hash[Symbol, untyped]
+
+      # String representation
+      def inspect: () -> String
+
+      # Freeze result
+      def freeze: () -> self
+
+      # Pattern matching
+      def deconstruct_keys: (untyped? keys) -> ::Hash[Symbol, untyped]
+      def deconstruct: () -> ::Array[untyped]
+    end
+
+    # Values wrapper for accessing validated data
+    class Values
+      include Enumerable[untyped]
+
+      # Note: includes Dry::Equalizer at runtime
+
+      attr_reader data: ::Hash[Symbol, untyped]
+
+      def initialize: (::Hash[Symbol, untyped] data) -> void
+
+      # Read from key
+      def []: (*Symbol | String | ::Array[Symbol] | ::Hash[Symbol, untyped] args) -> untyped
+
+      # Check if key is present
+      def key?: (Symbol | String | ::Array[Symbol] | ::Hash[Symbol, untyped] key, ?::Hash[Symbol, untyped] hash) -> bool
+
+      # Enumerable implementation (delegates to data)
+      def each: () { (untyped) -> void } -> self
+              | () -> Enumerator[untyped, self]
+
+      def to_h: () -> ::Hash[Symbol, untyped]
+
+      def freeze: () -> self
+    end
+
+    # Rule captures configuration and evaluator blocks
+    class Rule < Function
+      # Note: includes Dry::Equalizer at runtime
+
+      attr_reader keys: ::Array[Symbol | String | ::Hash[Symbol, untyped]]
+      attr_reader macros: ::Array[untyped]
+
+      # Evaluate rule within context
+      def call: (Contract contract, Result result) -> Evaluator
+
+      # Define macros to execute
+      def validate: (*untyped macros) ?{ () -> void } -> self
+
+      # Define validation for each array element
+      def each: (*untyped macros) ?{ () -> void } -> self
+
+      # String representation
+      def inspect: () -> String
+
+      # Parse macro arguments
+      def parse_macros: (*untyped args) -> ::Array[untyped]
+    end
+
+    # Abstract class for rule/macro blocks
+    class Function
+      # Note: extends Dry::Initializer at runtime
+
+      attr_reader block: Proc?
+      attr_reader block_options: ::Hash[Symbol, Symbol]
+    end
+
+    # Macro is a reusable validation block
+    class Macro < Function
+      attr_reader name: Symbol
+      attr_reader args: ::Array[untyped]
+
+      def initialize: (Symbol name, ?args: ::Array[untyped], ?block: Proc?) -> void
+
+      # Create new macro with different args
+      def with: (::Array[untyped] args) -> Macro
+
+      # Extract block options
+      def extract_block_options: (::Hash[Symbol, untyped] options) -> ::Hash[Symbol, untyped]
+    end
+
+    # Evaluator is the execution context for rules
+    class Evaluator
+      # Note: extends Dry::Initializer at runtime
+
+      attr_reader _options: ::Hash[Symbol, untyped]
+
+      def initialize: (Contract contract, **untyped options) ?{ () -> void } -> void
+
+      # Get Failures object for a path
+      def key: (?Symbol | String | ::Array[Symbol] | ::Hash[Symbol, untyped] | Schema::Path path) -> Failures
+
+      # Get Failures object for base errors
+      def base: () -> Failures
+
+      # Return aggregated failures
+      def failures: () -> ::Array[::Hash[Symbol, untyped]]
+
+      # Create new evaluator with updated options
+      def with: (::Hash[Symbol, untyped] new_opts) ?{ () -> void } -> Evaluator
+
+      # Return default key name
+      def key_name: () -> Symbol?
+
+      # Return value under default key
+      def value: () -> untyped
+
+      # Check if value is available
+      def key?: (?Symbol? name) -> bool
+
+      # Check for schema error at path
+      def schema_error?: (Symbol | String | ::Array[Symbol] path) -> bool
+
+      # Check for rule error at path
+      def rule_error?: (?Symbol | String | ::Array[Symbol]? path) -> bool
+
+      # Check for base rule errors
+      def base_rule_error?: () -> bool
+
+      # Access validated values
+      def values: () -> Values
+
+      # Access result
+      def result: () -> Result
+
+      # Access path
+      def path: () -> Schema::Path
+
+      # Access keys
+      def keys: () -> ::Array[Symbol | String | ::Hash[Symbol, untyped]]
+    end
+
+    # Failure accumulator
+    class Failures
+      attr_reader path: Schema::Path
+      attr_reader opts: ::Array[::Hash[Symbol, untyped]]
+
+      def initialize: (?Symbol | String | ::Array[Symbol] | Schema::Path path) -> void
+
+      # Set a failure message
+      def failure: (String | Symbol | ::Hash[Symbol, untyped] message, ?::Hash[Symbol, untyped] tokens) -> self
+
+      # Check if empty
+      def empty?: () -> bool
+    end
+
+    # Validation message
+    class Message < Schema::Message
+      # Note: includes Dry::Equalizer at runtime
+
+      attr_reader text: String
+      attr_reader path: ::Array[Symbol | Integer]
+      attr_reader meta: ::Hash[Symbol, untyped]
+
+      def self.[]: (String | untyped text, ::Array[Symbol | Integer] | Symbol path, ::Hash[Symbol, untyped] meta) -> (Message | Localized)
+
+      def initialize: (String text, path: ::Array[Symbol | Integer] | Symbol, ?meta: ::Hash[Symbol, untyped]) -> void
+
+      # Check if this is a base error
+      def base?: () -> bool
+
+      # Dump to string
+      def to_s: () -> String
+
+      # Localized message that can be translated at runtime
+      class Localized < Message
+        def evaluate: (**untyped opts) -> Message
+      end
+    end
+
+    # Message set for validation errors
+    class MessageSet < Schema::MessageSet
+      attr_reader source_messages: ::Array[Message | Schema::Message]
+      attr_reader locale: Symbol?
+
+      def initialize: (::Array[Message | Schema::Message] messages, ?::Hash[Symbol, untyped] options) -> void
+
+      # Return new set with updated options
+      def with: (::Array[Message | Schema::Message] other, ?::Hash[Symbol, untyped] new_options) -> MessageSet
+
+      # Add a message
+      def add: (Message | Schema::Message message) -> self
+
+      # Filter by predicates
+      def filter: (*Symbol predicates) -> MessageSet
+
+      # Freeze the set
+      def freeze: () -> self
+    end
+
+    # Configuration for contracts
+    class Config < Schema::Config
+      attr_reader macros: Macros::Container
+
+      def macros=: (Macros::Container value) -> Macros::Container
+      def dup: () -> Config
+    end
+
+    # Macros module for registration
+    module Macros
+      # Registrar mixin for classes
+      module Registrar
+        def register_macro: (Symbol name, *untyped args) { () -> void } -> self
+      end
+
+      # Container for registered macros
+      class Container
+        # Note: includes Dry::Core::Container::Mixin at runtime
+
+        def register: (Symbol name, *untyped args) { () -> void } -> self
+
+        def []: (Symbol name) -> Macro
+
+        def key?: (Symbol name) -> bool
+      end
+
+      # Get a registered macro
+      def self.[]: (Symbol name) -> Macro
+
+      # Register a global macro
+      def self.register: (Symbol name, *untyped args) { () -> void } -> singleton(Macros)
+
+      # Container accessor
+      def self.container: () -> Container
+    end
+
+    # Messages namespace for resolvers
+    module Messages
+      class Resolver
+        def initialize: (untyped messages) -> void
+
+        def call: (**untyped args) -> Message
+      end
+    end
+  end
+end

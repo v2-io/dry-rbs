@@ -1,0 +1,88 @@
+# RBS declarations for dry-struct test file
+
+# Types module is created at runtime via Dry.Types()
+# We declare stub constants for the dynamic types used in tests
+module Types
+  # These are created dynamically by `include Dry.Types()`
+  # Declaring them as untyped constants allows the test to type-check
+  String: untyped
+  Integer: untyped
+  Float: untyped
+  Bool: untyped
+  Array: untyped
+end
+
+class StructUser < Dry::Struct
+  def name: () -> String
+  def age: () -> Integer
+end
+
+class UserWithOptional < Dry::Struct
+  def name: () -> String
+  def email: () -> String?
+end
+
+class Address < Dry::Struct
+  def city: () -> String
+  def country: () -> String
+end
+
+class Person < Dry::Struct
+  def name: () -> String
+  def address: () -> Address
+end
+
+class Company < Dry::Struct
+  def name: () -> String
+  def headquarters: () -> Company::Headquarters
+
+  class Headquarters < Dry::Struct
+    def city: () -> String
+    def employees: () -> Integer
+  end
+end
+
+class UserWithAddress < Dry::Struct
+  def name: () -> String
+  def city: () -> String
+  def country: () -> String
+end
+
+class Product < Dry::Struct
+  def name: () -> String
+  def price: () -> Float
+end
+
+class KeyTransformed < Dry::Struct
+  def title: () -> String
+end
+
+class MetaStruct < Dry::Struct
+  def value: () -> String
+end
+
+# Anonymous struct from Dry.Struct factory
+AnonymousStruct: singleton(Dry::Struct)
+ConfiguredStruct: singleton(Dry::Struct)
+
+class Cat < Dry::Struct
+  def name: () -> String
+  def meows: () -> bool
+end
+
+class Dog < Dry::Struct
+  def name: () -> String
+  def barks: () -> bool
+end
+
+# Sum type
+PetType: Dry::Struct::Sum
+
+class Container < Dry::Struct
+  def user: () -> StructUser
+end
+
+class Team < Dry::Struct
+  def name: () -> String
+  def members: () -> ::Array[StructUser]
+end

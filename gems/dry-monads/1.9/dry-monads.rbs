@@ -1,0 +1,679 @@
+# RBS type definitions for dry-monads 1.9
+#
+# dry-monads provides common monads for Ruby:
+#   - Result (Success/Failure) - for operations that can fail
+#   - Maybe (Some/None) - for optional values
+#   - Try (Value/Error) - for exception handling
+#   - Task - for async computations
+#   - Lazy - for lazy evaluation
+#   - List - for list monad operations
+#   - Validated (Valid/Invalid) - for collecting validation errors
+#
+# Usage:
+#   include Dry::Monads[:result, :maybe]  # Cherry-pick monads
+#   include Dry::Monads  # Include all (requires 'dry/monads/all')
+#
+# DEPENDENCY: dry-core
+
+module Dry
+  module Monads
+    VERSION: String
+
+    # Unit singleton for empty results
+    Unit: Object
+
+    # Undefined sentinel from dry-core
+    Undefined: untyped
+
+    # Cherry-pick monads into a module
+    #
+    # @example
+    #   include Dry::Monads[:result, :do]
+    def self.[]: (*Symbol monads) -> Module
+
+    # Constructor methods available at module level
+    def self.Success: [T] (?T value) ?{ () -> T } -> Result::Success[T]
+    def self.Failure: [E] (?E value) ?{ () -> E } -> Result::Failure[E]
+    def self.Some: [T] (?T value) ?{ () -> T } -> Maybe::Some[T]
+    def self.None: () -> Maybe::None
+    def self.Valid: [T] (?T value) ?{ () -> T } -> Validated::Valid[T]
+    def self.Invalid: [E] (?E value) ?{ () -> E } -> Validated::Invalid[E]
+
+    # Create a Result type with fixed error type
+    def self.Result: (untyped error, **untyped options) -> Module
+
+    # Shared behavior for "right" (success) side of monads
+    module RightBiased
+      module Right[T]
+        def self.included: (Module m) -> void
+
+        def value!: () -> T
+        def bind: [U] (*untyped args, **untyped kwargs) { (T) -> U } -> U
+                | [U] (^(T) -> U, *untyped args, **untyped kwargs) -> U
+        def tee: (*untyped) { (T) -> untyped } -> self
+        def fmap: [U] (*untyped) { (T) -> U } -> untyped
+        def or: (*untyped) ?{ () -> untyped } -> self
+        def |: (untyped alt) -> self
+        def or_fmap: (*untyped) ?{ () -> untyped } -> self
+        def value_or: [U] (?U val) ?{ () -> U } -> T
+        def apply: (untyped val) -> untyped
+                 | () { () -> untyped } -> untyped
+        def ===: (untyped other) -> bool
+        def discard: () -> untyped
+        def flatten: () -> untyped
+        def and: (untyped mb) ?{ (Array[untyped]) -> untyped } -> untyped
+        def deconstruct: () -> Array[untyped]
+        def deconstruct_keys: (Array[Symbol]? keys) -> Hash[Symbol, untyped]
+      end
+
+      module Left[E]
+        def self.trace_caller: () -> String
+
+        def value!: () -> bot
+        def bind: (*untyped) ?{ () -> untyped } -> self
+        def tee: (*untyped) ?{ () -> untyped } -> self
+        def fmap: (*untyped) ?{ () -> untyped } -> self
+        def or: (*untyped) ?{ () -> untyped } -> untyped
+        def |: (untyped alt) -> untyped
+        def or_fmap: (*untyped) ?{ () -> untyped } -> untyped
+        def value_or: [U] (?U val) ?{ () -> U } -> U
+        def apply: (*untyped) -> self
+        def discard: () -> self
+        def flatten: () -> self
+        def and: (untyped, *untyped) -> self
+        def deconstruct: () -> Array[untyped]
+        def deconstruct_keys: (Array[Symbol]? keys) -> Hash[Symbol, untyped]
+      end
+    end
+
+    # Result monad - Success or Failure
+    #
+    # @example
+    #   include Dry::Monads[:result]
+    #   Success(42).fmap { |x| x * 2 }  # => Success(84)
+    #   Failure(:error).fmap { |x| x * 2 }  # => Failure(:error)
+    class Result[T, E]
+      include Transformer
+
+      attr_reader success: T?
+      attr_reader failure: E?
+
+      def self.pure: [T] (?T value) ?{ () -> T } -> Result::Success[T]
+
+      def to_result: () -> self
+      def to_monad: () -> self
+      def monad: () -> singleton(Result)
+
+      # Successful result
+      class Success[T] < Result[T, bot]
+        include RightBiased::Right[T]
+
+        def self.[]: (*untyped value) -> Success[Array[untyped]]
+        def self.call: (untyped value) -> Success[untyped]
+        def self.to_proc: () -> ^(untyped) -> Success[untyped]
+
+        def initialize: (T value) -> void
+
+        def success: () -> T
+        alias value! success
+
+        def result: (untyped, ^(T) -> untyped f) -> untyped
+        def failure?: () -> false
+        def success?: () -> true
+        def fmap: [U] (*untyped) { (T) -> U } -> Success[U]
+        def either: [U] (^(T) -> U f, untyped) -> U
+        def to_s: () -> String
+        alias inspect to_s
+        def flip: () -> Failure[T]
+        def alt_map: (?untyped) ?{ () -> untyped } -> self
+        def to_maybe: () -> Maybe[T]
+        def to_validated: () -> Validated::Valid[T]
+      end
+
+      # Failed result
+      class Failure[E] < Result[bot, E]
+        include RightBiased::Left[E]
+
+        def self.[]: (*untyped value) -> Failure[Array[untyped]]
+        def self.call: (untyped value, ?String trace) -> Failure[untyped]
+        def self.to_proc: () -> ^(untyped) -> Failure[untyped]
+
+        attr_reader trace: String
+
+        def initialize: (E value, ?String trace) -> void
+
+        def failure: () -> E
+        def result: (^(E) -> untyped f, untyped) -> untyped
+        def failure?: () -> true
+        def success?: () -> false
+        def or: [U] (*untyped args) ?{ (E, *untyped) -> U } -> U
+        def or_fmap: [U] (*untyped) ?{ (E) -> U } -> Success[U]
+        def to_s: () -> String
+        alias inspect to_s
+        def flip: () -> Success[E]
+        def value_or: [U] (?U val) ?{ (E) -> U } -> U
+        def ===: (untyped other) -> bool
+        def either: [U] (untyped, ^(E) -> U g) -> U
+        def alt_map: [F] (?^(E) -> F proc) ?{ (E) -> F } -> Failure[F]
+        def to_maybe: () -> Maybe::None
+        def to_validated: () -> Validated::Invalid[E]
+      end
+
+      # Mixin for Result constructors
+      module Mixin
+        Success: singleton(Result::Success)
+        Failure: singleton(Result::Failure)
+
+        module Constructors
+          def Success: [T] (?T value) ?{ () -> T } -> Result::Success[T]
+          def Failure: [E] (?E value) ?{ () -> E } -> Result::Failure[E]
+        end
+
+        include Constructors
+      end
+
+      # Fixed failure type module
+      module Fixed
+        def self.[]: (untyped error, **untyped options) -> Module
+      end
+    end
+
+    # Aliases at module level
+    Success: singleton(Result::Success)
+    Failure: singleton(Result::Failure)
+
+    # Maybe monad - Some or None
+    #
+    # @example
+    #   include Dry::Monads[:maybe]
+    #   Some(42).fmap { |x| x * 2 }  # => Some(84)
+    #   None().fmap { |x| x * 2 }    # => None
+    class Maybe[T]
+      include Transformer
+
+      def self.coerce: [T] (T? value) -> (Maybe::Some[T & Object] | Maybe::None)
+      def self.pure: [T] (?T value) ?{ () -> T } -> Maybe::Some[T]
+      def self.to_proc: () -> ^(untyped) -> Maybe[untyped]
+
+      def none?: () -> bool
+      alias failure? none?
+      def some?: () -> bool
+      alias success? some?
+      def to_maybe: () -> self
+      def to_monad: () -> self
+      def monad: () -> singleton(Maybe)
+
+      # Common methods available on all Maybe instances
+      def fmap: [U] (*untyped) { (T) -> U } -> Maybe[U]
+      def bind: [U] (*untyped) { (T) -> U } -> U
+      def or: [U] (*untyped) ?{ () -> U } -> (T | U)
+      def value_or: [U] (?U val) ?{ () -> U } -> (T | U)
+      def filter: (?^(T) -> boolish with) ?{ (T) -> boolish } -> Maybe[T]
+
+      # Present value
+      class Some[T] < Maybe[T]
+        include RightBiased::Right[T]
+
+        def self.[]: (*untyped value) -> Some[Array[untyped]]
+
+        def initialize: (?T value) -> void
+
+        def fmap: [U] (*untyped) { (T) -> U } -> (Some[U & Object] | None)
+        def maybe: [U] (*untyped) { (T) -> U? } -> (Some[U & Object] | None)
+        def filter: (?^(T) -> boolish with) ?{ (T) -> boolish } -> (self | None)
+        def to_s: () -> String
+        alias inspect to_s
+        def to_result: [E] (?E fail) ?{ () -> E } -> Result::Success[T]
+      end
+
+      # Absent value (singleton pattern)
+      class None < Maybe[bot]
+        include RightBiased::Left[bot]
+
+        @instance: None
+        def self.instance: () -> None
+
+        attr_reader trace: String
+
+        def initialize: (?String trace) -> void
+
+        alias maybe fmap
+        def or: [U] (*untyped args) ?{ (*untyped) -> U } -> U
+        def or_fmap: [U] (*untyped) ?{ () -> U? } -> (Some[U & Object] | None)
+        def to_s: () -> String
+        alias inspect to_s
+        def eql?: (untyped other) -> bool
+        alias == eql?
+        def hash: () -> Integer
+        def deconstruct: () -> Array[bot]
+        def filter: (?untyped) ?{ () -> untyped } -> self
+        def to_result: [E] (?E fail) ?{ () -> E } -> Result::Failure[E]
+      end
+
+      # Mixin for Maybe constructors
+      module Mixin
+        Maybe: singleton(Maybe)
+        Some: singleton(Maybe::Some)
+        None: singleton(Maybe::None)
+
+        module Constructors
+          def Maybe: [T] (T? value) -> (Maybe::Some[T & Object] | Maybe::None)
+          def Some: [T] (?T value) ?{ () -> T } -> Maybe::Some[T]
+          def None: () -> Maybe::None
+        end
+
+        include Constructors
+      end
+
+      # Hash utilities for Maybe values
+      module Hash
+        def self.all: [K, V] (::Hash[K, Maybe[V]] hash, ?String trace) -> (Maybe::Some[::Hash[K, V]] | Maybe::None)
+        def self.filter: [K, V] (::Hash[K, Maybe[V]] hash) -> ::Hash[K, V]
+      end
+    end
+
+    # Aliases at module level
+    Some: singleton(Maybe::Some)
+    None: singleton(Maybe::None)
+
+    # Try monad - Value or Error
+    #
+    # @example
+    #   include Dry::Monads[:try]
+    #   Try { risky_operation }
+    #   Try[CustomError] { might_raise }
+    class Try[T]
+      DEFAULT_EXCEPTIONS: Array[singleton(StandardError)]
+
+      attr_reader exception: Exception?
+
+      def self.run: [T] (Array[singleton(Exception)] exceptions, ^() -> T f) -> (Try::Value[T] | Try::Error)
+      def self.pure: [T] (?T value, ?Array[singleton(Exception)] exceptions) ?{ () -> T } -> Try::Value[T]
+      def self.[]: (*singleton(Exception) exceptions) { () -> untyped } -> (Try::Value[untyped] | Try::Error)
+
+      def value?: () -> bool
+      alias success? value?
+      def error?: () -> bool
+      alias failure? error?
+      def to_monad: () -> self
+
+      # Common methods available on all Try instances
+      def bind: [U] (*untyped) { (T) -> U } -> (U | Try::Error)
+      def fmap: [U] (*untyped) { (T) -> U } -> Try[U]
+      def or: [U] (*untyped args) ?{ (Exception, *untyped) -> U } -> (T | U)
+      def to_result: () -> Result[T, Exception]
+      def to_maybe: () -> Maybe[T]
+
+      # Successful try
+      class Value[T] < Try[T]
+        include RightBiased::Right[T]
+
+        attr_reader catchable: Array[singleton(Exception)]
+
+        def initialize: (Array[singleton(Exception)] exceptions, T value) -> void
+
+        def bind: [U] (*untyped) { (T) -> U } -> (U | Try::Error)
+        def fmap: [U] (*untyped) { (T) -> U } -> (Try::Value[U] | Try::Error)
+        def to_s: () -> String
+        alias inspect to_s
+        def recover: (*singleton(Exception) errors) { (Exception) -> untyped } -> self
+        def to_result: () -> Result::Success[T]
+        def to_maybe: () -> Maybe[T]
+      end
+
+      # Failed try (caught exception)
+      class Error < Try[bot]
+        include RightBiased::Left[Exception]
+
+        def self.call: (Exception exception) -> Error
+
+        def initialize: (Exception exception) -> void
+
+        def to_s: () -> String
+        alias inspect to_s
+
+        # Methods from RightBiased::Left (declared for union type compatibility)
+        def bind: (*untyped) ?{ () -> untyped } -> self
+        def fmap: (*untyped) ?{ () -> untyped } -> self
+        def or: [U] (*untyped args) ?{ (Exception, *untyped) -> U } -> U
+
+        def ===: (untyped other) -> bool
+        def recover: (*singleton(Exception) errors) { (Exception) -> untyped } -> (Try::Value[untyped] | self)
+        def to_result: () -> Result::Failure[Exception]
+        def to_maybe: () -> Maybe::None
+      end
+
+      # Mixin for Try constructors
+      module Mixin
+        Try: singleton(Try)
+
+        module Constructors
+          def Try: (*singleton(Exception) exceptions) { () -> untyped } -> (Try::Value[untyped] | Try::Error)
+        end
+
+        include Constructors
+
+        def Value: [T] (?T value, ?Array[singleton(Exception)] exceptions) ?{ () -> T } -> Try::Value[T]
+        def Error: (Exception? error) ?{ () -> Exception } -> Try::Error
+      end
+    end
+
+    # Task monad - async computation
+    #
+    # @example
+    #   include Dry::Monads[:task]
+    #   Task { expensive_operation }.fmap { |x| x * 2 }
+    class Task[T]
+      # @api private (protected in Ruby)
+      attr_reader promise: untyped
+
+      def self.new: [T] (?untyped promise) ?{ () -> T } -> Task[T]
+      def self.[]: [T] (untyped executor) { () -> T } -> Task[T]
+      def self.pure: [T] (?T value) ?{ () -> T } -> Task[T]
+      def self.failed: (Exception exc) -> Task[bot]
+
+      def initialize: (untyped promise) -> void
+
+      def value!: () -> T
+      def fmap: [U] () { (T) -> U } -> Task[U]
+      def bind: [U] () { (T) -> Task[U] } -> Task[U]
+      def to_s: () -> String
+      alias inspect to_s
+      def or_fmap: [U] () { (Exception) -> U } -> Task[U]
+      def or: [U] () { (Exception) -> Task[U] } -> Task[U]
+      def value_or: [U] () { (Exception) -> U } -> (T | U)
+      def wait: (?Numeric? timeout) -> self
+      def ==: (untyped other) -> bool
+      def complete?: () -> bool
+      def monad: () -> singleton(Task)
+      def to_monad: () -> self
+      def apply: (Task[untyped] val) -> Task[untyped]
+               | () { () -> Task[untyped] } -> Task[untyped]
+      def discard: () -> Task[Object]
+      def to_result: () -> Result[T, Exception]
+      def to_maybe: () -> Maybe[T]
+
+      # Mixin for Task constructors
+      module Mixin
+        Task: singleton(Task)
+        Unit: Object
+
+        def self.[]: (untyped executor) -> Module
+
+        module Constructors
+          def Task: [T] () { () -> T } -> Task[T]
+        end
+
+        include Constructors
+      end
+    end
+
+    # Lazy monad - lazy evaluation
+    class Lazy[T] < Task[T]
+      def self.new: [T] (?untyped promise) ?{ () -> T } -> Lazy[T]
+
+      def value!: () -> T
+      alias force! value!
+      def force: () -> self
+      def evaluated?: () -> bool
+      def to_s: () -> String
+      alias inspect to_s
+
+      # Mixin for Lazy constructors
+      module Mixin
+        Lazy: singleton(Lazy)
+        Unit: Object
+
+        module Constructors
+          def Lazy: [T] () { () -> T } -> Lazy[T]
+        end
+
+        include Constructors
+      end
+    end
+
+    # List monad
+    #
+    # @example
+    #   List[1, 2, 3].fmap { |x| x * 2 }  # => List[2, 4, 6]
+    class List[T]
+      include Transformer
+
+      attr_reader value: Array[T]
+      attr_reader type: untyped
+
+      def self.[]: [T] (*T values) -> List[T]
+      def self.coerce: [T] (Array[T]? value, ?untyped type) -> List[T]
+      def self.pure: [T] (?T value, ?untyped type) ?{ () -> T } -> List[T]
+      def self.unfold: [S, T] (S state, ?untyped type) { (S) -> Maybe[[S, T]] } -> List[T]
+
+      def initialize: (Array[T] value, ?untyped type) -> void
+
+      def bind: [U] (*untyped args) { (T, *untyped) -> Array[U] } -> List[U]
+              | [U] (^(T) -> Array[U], *untyped args) -> List[U]
+      def fmap: [U] (*untyped args) { (T, *untyped) -> U } -> List[U]
+              | [U] (^(T) -> U, *untyped args) -> List[U]
+      def map: [U] () { (T) -> U } -> List[U]
+             | () -> Enumerator[T, void]
+      def +: (List[untyped] other) -> List[untyped]
+      def inspect: () -> String
+      alias to_s inspect
+      alias to_ary value
+      alias to_a to_ary
+      def first: () -> T?
+      def last: () -> T?
+      def fold_left: [U] (U initial) { (U, T) -> U } -> U
+      alias foldl fold_left
+      alias reduce fold_left
+      def fold_right: [U] (U initial) { (T, U) -> U } -> U
+      alias foldr fold_right
+      def empty?: () -> bool
+      def sort: () -> List[T]
+      def filter: () { (T) -> boolish } -> List[T]
+      alias select filter
+      def size: () -> Integer
+      def reverse: () -> List[T]
+      def head: () -> Maybe[T]
+      def tail: () -> List[T]
+      def typed: (?untyped type) -> List[T]
+      def typed?: () -> bool
+      def traverse: (?^(T) -> untyped proc) ?{ (T) -> untyped } -> untyped
+      def apply: (List[untyped] list) -> List[untyped]
+               | () { () -> List[untyped] } -> List[untyped]
+      def monad: () -> singleton(List)
+      def to_monad: () -> self
+      def collect: () { (T) -> Maybe[untyped] } -> List[untyped]
+                 | () -> Enumerator[untyped, void]
+      def deconstruct: () -> Array[T]
+
+      EMPTY: List[bot]
+
+      # Typed list builders
+      class ListBuilder[M]
+        attr_reader type: M
+
+        def self.[]: [M] (M type) -> ListBuilder[M]
+        def initialize: (M type) -> void
+        def []: (*untyped args) -> List[untyped]
+        def coerce: (untyped value) -> List[untyped]
+        def pure: (?untyped val) ?{ () -> untyped } -> List[untyped]
+      end
+
+      Task: ListBuilder[singleton(Task)]
+      Result: ListBuilder[singleton(Result)]
+      Maybe: ListBuilder[singleton(Maybe)]
+      Try: ListBuilder[singleton(Try)]
+      Validated: ListBuilder[singleton(Validated)]
+
+      # Mixin for List constructors
+      module Mixin
+        List: singleton(List)
+        L: singleton(List)
+
+        def List: [T] (Array[T]? value) -> List[T]
+      end
+    end
+
+    # Validated monad - Valid or Invalid (for accumulating errors)
+    #
+    # @example
+    #   Valid(1).apply(Valid(2)) { |a, b| a + b }  # => Valid(3)
+    #   Invalid([:err1]).apply(Invalid([:err2]))  # => Invalid([:err1, :err2])
+    class Validated[T, E]
+      def self.pure: [T] (?T value) ?{ () -> T } -> Validated::Valid[T]
+
+      def to_monad: () -> self
+      def bind: (*untyped) -> bot
+
+      # Valid result
+      class Valid[T] < Validated[T, bot]
+        def initialize: (T value) -> void
+
+        def value!: () -> T
+        def apply: (Validated[untyped, untyped] val) -> Validated[untyped, untyped]
+                 | () { () -> Validated[untyped, untyped] } -> Validated[untyped, untyped]
+        def fmap: [U] (?^(T) -> U proc) ?{ (T) -> U } -> Valid[U]
+        def alt_map: (?untyped) ?{ () -> untyped } -> self
+        def or: (?untyped) ?{ () -> untyped } -> self
+        def inspect: () -> String
+        alias to_s inspect
+        def ===: (untyped other) -> bool
+        def to_result: () -> Result::Success[T]
+        def to_maybe: () -> Maybe::Some[T]
+      end
+
+      # Invalid result
+      class Invalid[E] < Validated[bot, E]
+        attr_reader error: E
+        attr_reader trace: String
+
+        def initialize: (E error, ?String trace) -> void
+
+        def apply: (Validated[untyped, untyped] val) -> Invalid[untyped]
+                 | () { () -> Validated[untyped, untyped] } -> Invalid[untyped]
+        def alt_map: [F] (?^(E) -> F proc) ?{ (E) -> F } -> Invalid[F]
+        def fmap: (?untyped) ?{ () -> untyped } -> self
+        def or: (?^() -> untyped proc) ?{ () -> untyped } -> untyped
+        def inspect: () -> String
+        alias to_s inspect
+        def ===: (untyped other) -> bool
+        def to_result: () -> Result::Failure[E]
+        def to_maybe: () -> Maybe::None
+      end
+
+      # Mixin for Validated constructors
+      module Mixin
+        Valid: singleton(Validated::Valid)
+        Invalid: singleton(Validated::Invalid)
+
+        module Constructors
+          def Valid: [T] (?T value) ?{ () -> T } -> Validated::Valid[T]
+          def Invalid: [E] (?E value) ?{ () -> E } -> Validated::Invalid[E]
+        end
+
+        include Constructors
+      end
+    end
+
+    # Aliases at module level
+    Valid: singleton(Validated::Valid)
+    Invalid: singleton(Validated::Invalid)
+
+    # Do-notation for monad chaining
+    #
+    # @example
+    #   include Dry::Monads::Do.for(:call)
+    #   def call
+    #     user = yield find_user(id)
+    #     Success(user)
+    #   end
+    module Do
+      # NOTE: extends Result::Mixin at runtime for constructor access
+
+      VISIBILITY_WORD: Hash[Symbol, String]
+
+      def self.for: (*Symbol methods) -> Module
+      def self.included: (Module base) -> void
+      def self.wrap_method: (Module target, Symbol method, Symbol visibility) -> void
+      def self.method_visibility: (Module mod, Symbol method) -> Symbol
+      def self.coerce_to_monad: (Array[untyped] monads) -> Array[untyped]
+      def self.halt: (untyped result) -> bot
+
+      class Halt < StandardError
+        attr_reader result: untyped
+        def initialize: (untyped result) -> void
+      end
+
+      class MethodTracker < Module
+        def initialize: (Array[Symbol] tracked_methods, Module base, Module wrapper) -> void
+      end
+
+      # Include Do for all public methods
+      module All
+      end
+    end
+
+    # Transformer mixin (adds fmap2, fmap3, etc.)
+    module Transformer
+    end
+
+    # Conversion stubs mixin
+    module ConversionStubs
+      def self.[]: (*Symbol methods) -> Module
+    end
+
+    # Curry helper
+    module Curry
+      def self.call: (untyped value) -> untyped
+    end
+
+    # Traverse helper
+    module Traverse
+      def self.[]: (untyped type) -> ^(untyped) -> untyped
+    end
+
+    # Errors
+    class UnwrapError < StandardError
+      attr_reader receiver: untyped
+      def initialize: (untyped receiver) -> void
+    end
+
+    class InvalidFailureTypeError < StandardError
+      def initialize: (untyped failure) -> void
+    end
+
+    # NOTE: Inherits from NoMethodError at runtime, but RBS NoMethodError is parameterized
+    class ConstructorNotAppliedError < StandardError
+      def initialize: (Symbol method_name, Symbol constructor_name) -> void
+    end
+  end
+end
+
+# Concurrent gem types (extends definition from dry-logic)
+module Concurrent
+  # Map is defined in dry-logic.rbs
+
+  class Promise[T]
+    def self.execute: [T] (?executor: untyped) { () -> T } -> Promise[T]
+    def self.fulfill: [T] (T value) -> Promise[T]
+    def self.reject: (Exception reason) -> Promise[bot]
+
+    def wait: (?Numeric? timeout) -> self
+    def value: () -> T?
+    def value!: () -> T
+    def reason: () -> Exception?
+    def state: () -> Symbol
+    def fulfilled?: () -> bool
+    def rejected?: () -> bool
+    def complete?: () -> bool
+    def then: [U] () { (T) -> U } -> Promise[U]
+    def flat_map: [U] () { (T) -> Promise[U] } -> Promise[U]
+    def rescue: [U] () { (Exception) -> U } -> Promise[U]
+    def execute: () -> self
+    def on_success: () { (T) -> void } -> void
+    def on_error: () { (Exception) -> void } -> void
+  end
+
+  class ImmediateExecutor
+  end
+end

@@ -1,0 +1,18 @@
+# RBS declarations for dry-schema test file
+
+# Schema constants
+UserSchema: Dry::Schema::Processor
+ParamsSchema: Dry::Schema::Params
+JSONSchema: Dry::Schema::JSON
+AddressSchema: Dry::Schema::Processor
+PersonSchema: Dry::Schema::Processor
+TagsSchema: Dry::Schema::Processor
+ProfileSchema: Dry::Schema::Processor
+MergedSchema: Dry::Schema::Processor
+ConfiguredSchema: Dry::Schema::Processor
+FilteredSchema: Dry::Schema::Params
+HookedSchema: Dry::Schema::Processor
+
+# Custom processor class
+class MyProcessor < Dry::Schema::Params
+end
